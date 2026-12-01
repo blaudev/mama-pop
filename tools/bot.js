@@ -22,6 +22,7 @@ import {
   reachableColors,
   visibleRows,
   rotateAnchors,
+  rotateChameleons,
 } from '../src/logic.js';
 import { fileURLToPath } from 'node:url';
 import { BOARD, LEVELS, parseMap } from '../src/levels.js';
@@ -62,9 +63,13 @@ export function playLevel(level, { seed = 1, angles = 80, maxShots = 2000 } = {}
   let current = pick();
   let next = pick([current]);
   let shots = 0;
+  // Las estrellas de mar devuelven disparos: el límite tiene que cubrir lo más
+  // que se llega a deber en algún momento (disparos hechos menos devueltos).
+  let bonus = 0;
+  let peak = 0;
 
   while (!isEmpty(grid)) {
-    if (shots >= maxShots) return { won: false, shots, reason: 'demasiados disparos' };
+    if (shots >= maxShots) return { won: false, shots: peak, reason: 'demasiados disparos' };
     const start = { x: BOARD.shooterX, y: BOARD.shooterY + cam };
     const lowest = lowestOccupiedRow(grid);
     // las anclas solo rompen lo que se ve, como en el juego
@@ -83,10 +88,13 @@ export function playLevel(level, { seed = 1, angles = 80, maxShots = 2000 } = {}
     if (best.swapped) [current, next] = [next, current];
     const res = placeBubble(grid, best.cell.row, best.cell.col, current, { visible });
     rotateAnchors(grid); // tras cada disparo las flechas giran, como en el juego
+    rotateChameleons(grid); // y los camaleones cambian de color
     history = [...history.slice(-3), { color: current, popped: res.popped.length > 0 }];
     shots++;
+    peak = Math.max(peak, shots - bonus);
+    bonus += res.bonus ?? 0;
     if (isEmpty(grid)) break;
-    if (bottomY(grid, R) - cam > BOARD.deathY) return { won: false, shots, reason: 'línea' };
+    if (bottomY(grid, R) - cam > BOARD.deathY) return { won: false, shots: peak, reason: 'línea' };
     cam = nextCamera(cam, grid, R, BOARD.frontY, BOARD.blockPx);
     const cs = colorsInView(grid, visibleRows(cam, BOARD.height, R));
     const fired = current;
@@ -95,7 +103,8 @@ export function playLevel(level, { seed = 1, angles = 80, maxShots = 2000 } = {}
     current = cs.includes(next) && !(canAvoid && avoid.includes(next)) ? next : pick();
     next = pick([fired, current]);
   }
-  return { won: true, shots };
+  // `shots`: el límite de disparos que hace falta; `used`: los que gasta de verdad (para las estrellas del final)
+  return { won: true, shots: peak, used: shots - bonus };
 }
 
 // Ejecutado directamente: estadísticas por mapa.

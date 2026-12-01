@@ -87,11 +87,66 @@ export const shellValue = (color) => SHELL + color;
 export const isShell = (v) => Number.isInteger(v) && v >= SHELL && v < SHELL + NCOLORS;
 export const shellColor = (v) => v - SHELL;
 
-/** Colores por los que vale una casilla: el suyo, los dos de una bicolor o ninguno (tapada, ancla). */
+// ── Estrella de mar, erizo, camaleón y medusa eléctrica ──────────────────
+// También vienen puestas en el mapa. La estrella, el camaleón y la medusa son
+// perlas de un color (se juntan con las de su color como cualquier otra):
+// - Estrella de mar: al salir del tablero (explote o caiga) devuelve
+//   STAR_BONUS disparos.
+// - Camaleón: después de cada disparo pasa al siguiente color de los que
+//   quedan en el tablero (ver rotateChameleons).
+// - Medusa eléctrica: cuando se rompe (no cuando cae), da una descarga que
+//   rompe toda su fila.
+// El erizo no tiene color: no explota con nada; solo cae si se queda
+// colgando, o lo rompen el cohete, la mina, las anclas o una medusa.
+//
+// En la rejilla: STAR + color, URCHIN, CHAMELEON + color y JELLY + color.
+
+export const STAR = 70;
+export const URCHIN = 80;
+export const CHAMELEON = 90;
+export const JELLY = 100;
+/** Disparos que devuelve una estrella de mar. */
+export const STAR_BONUS = 3;
+
+const ranged = (base) => (v) => Number.isInteger(v) && v >= base && v < base + NCOLORS;
+export const isStar = ranged(STAR);
+export const isChameleon = ranged(CHAMELEON);
+export const isJelly = ranged(JELLY);
+export const isUrchin = (v) => v === URCHIN;
+export const starValue = (color) => STAR + color;
+export const chameleonValue = (color) => CHAMELEON + color;
+export const jellyValue = (color) => JELLY + color;
+
+/** Colores por los que vale una casilla: el suyo, los dos de una bicolor o ninguno (tapada, ancla, erizo). */
 export function colorsOf(v) {
   if (isColor(v)) return [v];
   if (isBicolor(v)) return [Math.floor((v - BICOLOR) / NCOLORS), (v - BICOLOR) % NCOLORS];
+  if (isStar(v)) return [v - STAR];
+  if (isChameleon(v)) return [v - CHAMELEON];
+  if (isJelly(v)) return [v - JELLY];
   return [];
+}
+
+/** Disparos que devuelven las estrellas de mar de `lists` (listas de { color } que salen del tablero). */
+export function starBonus(...lists) {
+  return lists.flat().filter((b) => isStar(b.color)).length * STAR_BONUS;
+}
+
+/**
+ * Todos los camaleones pasan al siguiente color de los que hay en el tablero
+ * (después de cada disparo, como las anclas giran). Del último vuelve al
+ * primero; si su color es el único que queda, no cambia.
+ */
+export function rotateChameleons(grid) {
+  const palette = colorsOnBoard(grid);
+  for (let r = 0; r < grid.rows; r++) {
+    for (let c = 0; c < grid.cols; c++) {
+      const v = grid.cells[r][c];
+      if (!isChameleon(v)) continue;
+      const next = palette.find((color) => color > v - CHAMELEON) ?? palette[0];
+      grid.cells[r][c] = chameleonValue(next);
+    }
+  }
 }
 
 const matches = (v, color) => colorsOf(v).includes(color);
@@ -155,17 +210,17 @@ export function placeBubble(grid, r, c, color, { visible = null } = {}) {
   if (grid.cells[r][c] != null) throw new Error(`Casilla ocupada: ${r},${c}`);
   grid.cells[r][c] = color;
 
-  // anclas del mapa que toca la bola: rompen su columna (y en cadena)
-  const touched = anchorsTouching(grid, r, c);
+  // el grupo, si llega a 3, y las anclas del mapa que toca la bola (rompen
+  // hacia donde apuntan); con lo que rompan las anclas y medusas, en cadena
   const cluster = findCluster(grid, r, c, color);
-  const popped = cluster.length >= MIN_MATCH ? removeCells(grid, cluster) : [];
-  const blast = touched.length ? anchorBlast(grid, touched, visible) : { cells: [], anchors: [] };
-  popped.push(...removeCells(grid, blast.cells));
+  const start = [...(cluster.length >= MIN_MATCH ? cluster : []), ...anchorsTouching(grid, r, c)];
+  const chain = chainBreak(grid, start, visible);
+  const popped = removeCells(grid, chain.cells);
   // las de dos golpes que toca la bola o que tienen una explosión al lado se destapan
   const hit = [[r, c], ...popped.map((b) => [b.row, b.col])].flatMap(([hr, hc]) => neighbors(grid, hr, hc));
   const uncovered = uncoverShells(grid, hit);
   const dropped = popped.length ? removeCells(grid, findFloating(grid)) : [];
-  return { popped, dropped, anchors: blast.anchors, uncovered };
+  return { popped, dropped, anchors: chain.anchors, zaps: chain.zaps, uncovered, bonus: starBonus(popped, dropped) };
 }
 
 /**
@@ -330,14 +385,35 @@ export function rotateAnchors(grid) {
   }
 }
 
-/** Si entre lo que va a romperse hay anclas, añade lo que rompen ellas (en cadena). */
-function withAnchorChain(grid, cells, visible = null) {
-  const anchors = cells.filter(([r, c]) => isAnchor(grid.cells[r][c]));
-  if (!anchors.length) return { cells, anchors: [] };
-  const blast = anchorBlast(grid, anchors, visible);
-  const all = new Map(cells.map(([r, c]) => [key(r, c), [r, c]]));
-  for (const [r, c] of blast.cells) all.set(key(r, c), [r, c]);
-  return { cells: [...all.values()], anchors: blast.anchors };
+/**
+ * Lo que se rompe al romper `cells`, en cadena: cada ancla rompe todo lo que
+ * hay hacia donde apunta dentro de `visible` (filas { from, to }; null = todo
+ * el tablero) y cada medusa eléctrica, toda su fila. Si así se rompe otra ancla
+ * o medusa, salta también. Devuelve las casillas con burbuja (primero las de
+ * `cells`), las anclas que han saltado, por orden y con su dirección, y las
+ * medusas que han descargado.
+ */
+export function chainBreak(grid, cells, visible = null) {
+  const inView = (r) => !visible || (r >= visible.from && r <= visible.to);
+  const out = new Map();
+  const anchors = [];
+  const zaps = [];
+  const queue = [...cells];
+  while (queue.length) {
+    const [r, c] = queue.shift();
+    const k = key(r, c);
+    const v = grid.cells[r][c];
+    if (out.has(k) || v == null) continue;
+    out.set(k, [r, c]);
+    if (isAnchor(v)) {
+      anchors.push([r, c, anchorDir(v)]);
+      for (const [cr, cc] of anchorRay(grid, r, c, anchorDir(v))) if (inView(cr)) queue.push([cr, cc]);
+    } else if (isJelly(v)) {
+      zaps.push([r, c]);
+      for (let cc = 0; cc < grid.cols; cc++) queue.push([r, cc]);
+    }
+  }
+  return { cells: [...out.values()], anchors, zaps };
 }
 
 // ── Geometría ────────────────────────────────────────────────────────────
@@ -631,10 +707,10 @@ export function rocketPath(grid, start, angle, R, width, topY, reach = ROCKET_RE
 
 /** Rompe las casillas del cohete y suelta lo que quede colgando. */
 export function fireRocket(grid, cells, { visible = null } = {}) {
-  const chain = withAnchorChain(grid, cells.map(({ row, col }) => [row, col]), visible);
+  const chain = chainBreak(grid, cells.map(({ row, col }) => [row, col]), visible);
   const popped = removeCells(grid, chain.cells);
   const dropped = removeCells(grid, findFloating(grid));
-  return { popped, dropped, anchors: chain.anchors };
+  return { popped, dropped, anchors: chain.anchors, zaps: chain.zaps, bonus: starBonus(popped, dropped) };
 }
 
 // ── Bolas especiales guardadas ───────────────────────────────────────────
@@ -725,10 +801,10 @@ export function mineTargets(grid, r, c) {
 
 /** La mina acaba en (r, c), que está vacía: rompe lo que alcanza y suelta lo que quede colgando. */
 export function placeMine(grid, r, c, { visible = null } = {}) {
-  const chain = withAnchorChain(grid, mineTargets(grid, r, c), visible);
+  const chain = chainBreak(grid, mineTargets(grid, r, c), visible);
   const popped = removeCells(grid, chain.cells);
   const dropped = removeCells(grid, findFloating(grid));
-  return { popped, dropped, anchors: chain.anchors };
+  return { popped, dropped, anchors: chain.anchors, zaps: chain.zaps, bonus: starBonus(popped, dropped) };
 }
 
 // ── Perla arcoíris ───────────────────────────────────────────────────────

@@ -59,7 +59,7 @@ const BALLENA = `
 
 // Animales nuevos (del 6.º al 12.º)
 
-const EYE = (x, y, r = 6) =>
+export const EYE = (x, y, r = 6) =>
   `<circle cx="${x}" cy="${y}" r="${r}" fill="#0b2a3a"/><circle cx="${x + r * 0.3}" cy="${y - r * 0.3}" r="${r * 0.35}" fill="#fff"/>`;
 
 const PAYASO = `

@@ -12,8 +12,9 @@
 
 import { writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { createGrid, findFloating, findCluster, colorsOnBoard, neighbors, isAnchor, isShell } from '../src/logic.js';
-import { BOARD, COLOR_KEYS, SHELL_KEYS, BICOLOR_KEYS, BICOLOR_PAIRS, parseMap, bubbleCount, addAnchors, REEF_SHAPES } from '../src/levels.js';
+import { createGrid, findFloating, findCluster, colorsOnBoard, neighbors, isAnchor, isShell, isUrchin } from '../src/logic.js';
+import { BOARD, COLOR_KEYS, SHELL_KEYS, BICOLOR_KEYS, BICOLOR_PAIRS, STAR_KEYS, URCHIN_KEY, CHAMELEON_KEYS, JELLY_KEYS, parseMap, bubbleCount, addAnchors, REEF_SHAPES } from '../src/levels.js';
+import { GENERATED_MAPS } from '../src/maps.js';
 import { playLevel, mulberry32 } from './bot.js';
 
 const COLS = BOARD.cols;
@@ -53,6 +54,8 @@ export const maxSingles = (d) => MAX_SINGLES.from + (MAX_SINGLES.to - MAX_SINGLE
  * src/levels.js) y solo se vuelven a pintar con los colores de COLOR_PLAN; sus
  * dos primeros niveles van sin anclas, para ir poco a poco.
  */
+const MIXED = { star: 1, urchin: 1, chameleon: 1, jelly: 1 };
+
 const GENERATED_THEMES = [
   { key: 'tortuga', from: 0.0, to: 0.35, seed: 101 },
   { key: 'pulpo', from: 0.2, to: 0.5, seed: 202, masks: REEF_SHAPES.map(maskOf), anchorsFrom: 2 },
@@ -67,6 +70,36 @@ const GENERATED_THEMES = [
   { key: 'manta', from: 0.75, to: 1.05, seed: 1010 },
   { key: 'tiburon', from: 0.8, to: 1.1, seed: 1111 },
   { key: 'rape', from: 0.85, to: 1.15, seed: 1212 },
+  // Los de las temáticas nuevas: cada zona estrena una burbuja especial
+  // (`extras`) y las siguientes las mezclan todas.
+  { key: 'loro', from: 0.67, to: 0.97, seed: 1313, extras: { star: 2 } },
+  { key: 'angel', from: 0.7, to: 1.0, seed: 1414, extras: { star: 2 } },
+  { key: 'cocodrilo', from: 0.72, to: 1.02, seed: 1515, extras: { urchin: 3 } },
+  { key: 'manati', from: 0.74, to: 1.04, seed: 1616, extras: { urchin: 3, star: 1 } },
+  { key: 'arquero', from: 0.76, to: 1.06, seed: 1717, extras: { urchin: 3 } },
+  { key: 'fango', from: 0.78, to: 1.08, seed: 1818, extras: { urchin: 3, star: 1 } },
+  { key: 'caracola', from: 0.8, to: 1.1, seed: 1919, extras: { urchin: 3 } },
+  { key: 'nutria', from: 0.82, to: 1.12, seed: 2021, extras: { chameleon: 2 } },
+  { key: 'pezluna', from: 0.84, to: 1.14, seed: 2121, extras: { chameleon: 2, star: 1 } },
+  { key: 'langosta', from: 0.86, to: 1.16, seed: 2222, extras: { chameleon: 3 } },
+  { key: 'morena', from: 0.88, to: 1.18, seed: 2323, extras: { chameleon: 2, urchin: 1 } },
+  { key: 'leonmarino', from: 0.9, to: 1.2, seed: 2424, extras: { chameleon: 3, star: 1 } },
+  { key: 'espada', from: 0.92, to: 1.22, seed: 2525, extras: { jelly: 2 } },
+  { key: 'volador', from: 0.94, to: 1.24, seed: 2626, extras: { jelly: 2, star: 1 } },
+  { key: 'pinguino', from: 0.95, to: 1.25, seed: 2727, extras: MIXED },
+  { key: 'foca', from: 0.97, to: 1.27, seed: 2828, extras: MIXED },
+  { key: 'morsa', from: 0.99, to: 1.29, seed: 2929, extras: MIXED },
+  { key: 'narval', from: 1.01, to: 1.31, seed: 3030, extras: MIXED },
+  { key: 'orca', from: 1.03, to: 1.33, seed: 3131, extras: MIXED },
+  { key: 'calamar', from: 1.05, to: 1.35, seed: 3232, extras: MIXED },
+  { key: 'vibora', from: 1.07, to: 1.37, seed: 3333, extras: MIXED },
+  { key: 'hacha', from: 1.09, to: 1.39, seed: 3434, extras: MIXED },
+  { key: 'dumbo', from: 1.11, to: 1.41, seed: 3536, extras: MIXED },
+  { key: 'tubicola', from: 1.13, to: 1.43, seed: 3636, extras: MIXED },
+  { key: 'yeti', from: 1.15, to: 1.45, seed: 3737, extras: MIXED },
+  { key: 'gamba', from: 1.17, to: 1.47, seed: 3841, extras: MIXED },
+  { key: 'caracol', from: 1.19, to: 1.49, seed: 3939, extras: MIXED },
+  { key: 'dragon', from: 1.22, to: 1.52, seed: 4040, extras: MIXED },
 ];
 
 const mirrorCol = (r, c) => (r % 2 ? 8 - c : 9 - c);
@@ -186,7 +219,7 @@ export function singlesRatio(map) {
   let singles = 0;
   g.cells.forEach((row, r) =>
     row.forEach((v, c) => {
-      if (v == null || isAnchor(v) || isShell(v)) return;
+      if (v == null || isAnchor(v) || isShell(v) || isUrchin(v)) return;
       n++;
       if (findCluster(g, r, c).length === 1) singles++;
     }),
@@ -219,6 +252,40 @@ export function addSpecialBubbles(map, rand, pairs) {
     const a = COLOR_KEYS.indexOf(rows[r][c]);
     const options = BICOLOR_PAIRS.map((pair, i) => [pair, i]).filter(([pair]) => pair.includes(a) && pair.every((x) => present.has(x)));
     if (options.length) put(r, c, BICOLOR_KEYS[options[Math.floor(rand() * options.length)][1]]);
+  }
+  return rows.map((row) => row.join(''));
+}
+
+/**
+ * Pone estrellas de mar, erizos, camaleones y medusas en un mapa, en parejas
+ * simétricas de la fila 2 para abajo: `counts` dice cuántas parejas de cada
+ * una ({ star, urchin, chameleon, jelly }). Las de color conservan el de la
+ * perla que había; el erizo la sustituye y nunca va al lado de otro erizo (dos
+ * juntos podrían quedarse enganchados solo entre ellos). Puede salir un mapa
+ * no válido: lo comprueba quien llama.
+ */
+export function addExtraBubbles(map, rand, counts) {
+  const rows = map.map((line) => [...line]);
+  const spots = [];
+  rows.forEach((row, r) => {
+    if (r < 2) return;
+    for (let c = 0; c < Math.floor(width(r) / 2); c++) if (COLOR_KEYS.includes(row[c])) spots.push([r, c]);
+  });
+  spots.sort(() => rand() - 0.5);
+  const put = (r, c, ch) => {
+    rows[r][c] = ch;
+    rows[r][mirrorCol(r, c)] = ch;
+  };
+  const g = parseMap(map);
+  const nearUrchin = (r, c) => neighbors(g, r, c).some(([nr, nc]) => rows[nr]?.[nc] === URCHIN_KEY);
+  const colored = { star: STAR_KEYS, chameleon: CHAMELEON_KEYS, jelly: JELLY_KEYS };
+  for (const [kind, n] of Object.entries(counts)) {
+    for (let i = 0; i < n; i++) {
+      const at = spots.findIndex(([r, c]) => COLOR_KEYS.includes(rows[r][c]) && (kind !== 'urchin' || (!nearUrchin(r, c) && !nearUrchin(r, mirrorCol(r, c)))));
+      if (at === -1) break;
+      const [[r, c]] = spots.splice(at, 1);
+      put(r, c, kind === 'urchin' ? URCHIN_KEY : colored[kind][COLOR_KEYS.indexOf(rows[r][c])]);
+    }
   }
   return rows.map((row) => row.join(''));
 }
@@ -271,9 +338,10 @@ export function maskOf(map) {
  * esa forma en vez de inventar una; `anchors` dice si lleva anclas (por
  * defecto, a partir de los primeros niveles). Devuelve { map, maxGroup, shots, median }.
  */
-export function generateMap(d, seed, nColors, { mask = null, anchors = d >= 0.1, specials = false, length = 1 } = {}) {
+export function generateMap(d, seed, nColors, { mask = null, anchors = d >= 0.1, specials = false, length = 1, extras = null } = {}) {
   const rand = mulberry32(seed);
-  const rows = Math.max(MIN_ROWS, Math.round((28 + 24 * d + rand() * 4) * length));
+  // pasado 1.15 (lo más difícil de las primeras temáticas) los mapas ya no se alargan más
+  const rows = Math.max(MIN_ROWS, Math.round((28 + 24 * Math.min(d, 1.15) + rand() * 4) * length));
   // con pocos colores no hay forma de que todos los grupos sean de 1 o 2: se permiten los de 3
   const maxGroup = d < 0.3 || nColors <= 3 ? 3 : 2;
   const pSame = Math.max(0.35, 0.7 - 0.3 * d);
@@ -298,6 +366,17 @@ export function generateMap(d, seed, nColors, { mask = null, anchors = d >= 0.1,
       // las conchas tapan colores y pueden dejar perlas sin pareja: se vuelve a mirar
       if (singlesRatio(map) > MAX_SINGLES.to) continue;
     }
+    // estrellas de mar, erizos, camaleones y medusas (en las temáticas que las llevan)
+    // (se prueban varios sitios antes de tirar el mapa entero)
+    if (extras) {
+      let placed = null;
+      for (let i = 0; i < 30 && !placed; i++) {
+        const m = addExtraBubbles(map, rand, extras);
+        if (valid(m, maxGroup) && singlesRatio(m) <= MAX_SINGLES.to) placed = m;
+      }
+      if (!placed) continue;
+      map = placed;
+    }
     const runs = Array.from({ length: SEEDS }, (_, i) => playLevel({ map }, { seed: i + 1 }));
     if (!runs.every((r) => r.won)) continue;
     const used = runs.map((r) => r.shots).sort((a, b) => a - b);
@@ -316,14 +395,23 @@ export function generateMap(d, seed, nColors, { mask = null, anchors = d >= 0.1,
 }
 
 /**
+ * Especiales nuevas del nivel `k` (0…9) de una temática con `extras`: desde
+ * el primer nivel, y en la segunda mitad una pareja más de cada una.
+ */
+function extrasFor(extras, k) {
+  if (!extras) return null;
+  return Object.fromEntries(Object.entries(extras).map(([kind, n]) => [kind, n + (k >= 5 ? 1 : 0)]));
+}
+
+/**
  * Los 10 niveles de una temática, de menos a más difícil. `masks` (opcional)
  * da la forma de cada nivel y `anchorsFrom`, desde qué nivel llevan anclas.
  */
-export function generateTheme({ from, to, seed, masks = null, anchorsFrom = null }) {
+export function generateTheme({ from, to, seed, masks = null, anchorsFrom = null, extras = null }) {
   const maps = Array.from({ length: 10 }, (_, k) => {
     const d = from + ((to - from) * k) / 9;
     const anchors = anchorsFrom == null ? d >= 0.1 : k >= anchorsFrom;
-    return generateMap(d, seed * 100 + k, COLOR_PLAN[k], { mask: masks?.[k], anchors, specials: k >= SPECIALS_FROM, length: LENGTH_PLAN[k] });
+    return generateMap(d, seed * 100 + k, COLOR_PLAN[k], { mask: masks?.[k], anchors, specials: k >= SPECIALS_FROM, length: LENGTH_PLAN[k], extras: extrasFor(extras, k) });
   });
   // Entre los niveles con los mismos colores, el orden lo marca lo que le
   // cuesta al bot, para que la dificultad suba de verdad.
@@ -341,14 +429,25 @@ export function generateTheme({ from, to, seed, masks = null, anchorsFrom = null
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const out = {};
+  // Con nombres (node tools/generate-maps.js loro angel) solo se generan esas
+  // temáticas y las demás se quedan como están en src/maps.js. Se guarda tras
+  // cada temática, para no perder lo hecho si una falla.
+  const only = process.argv.slice(2);
+  const out = { ...GENERATED_MAPS };
   for (const theme of GENERATED_THEMES) {
+    if (only.length && !only.includes(theme.key)) continue;
     out[theme.key] = generateTheme(theme).map(({ map, maxGroup, shots }) => ({ shots, maxGroup, map }));
     console.log(theme.key, out[theme.key].map((m) => `${m.map.length}f/${m.shots}`).join(' '));
+    writeMaps(out);
   }
-  const body = Object.entries(out)
-    .map(([key, maps]) => {
-      const items = maps
+  console.log('Escrito src/maps.js');
+}
+
+/** Escribe src/maps.js con los mapas de `maps`, en el orden de GENERATED_THEMES. */
+function writeMaps(maps) {
+  const body = GENERATED_THEMES.filter((theme) => maps[theme.key])
+    .map(({ key }) => {
+      const items = maps[key]
         .map((m) => `    { shots: ${m.shots}, maxGroup: ${m.maxGroup}, map: [\n${m.map.map((l) => `      '${l}',`).join('\n')}\n    ] },`)
         .join('\n');
       return `  ${key}: [\n${items}\n  ],`;
@@ -362,5 +461,4 @@ ${body}
 };
 `;
   writeFileSync(new URL('../src/maps.js', import.meta.url), file);
-  console.log('Escrito src/maps.js');
 }
