@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { findFloating, colorsOnBoard, findCluster, bicolorValue, shellValue, isBicolor, isShell } from '../src/logic.js';
+import { findFloating, colorsOnBoard, findCluster, bicolorValue, shellValue, isBicolor, isShell, starValue, URCHIN, chameleonValue, jellyValue } from '../src/logic.js';
 import { playLevel } from '../tools/bot.js';
 import { singlesRatio, MAX_SINGLES, MIN_ROWS } from '../tools/generate-maps.js';
 import {
@@ -8,14 +8,20 @@ import {
   COLOR_KEYS,
   BICOLOR_KEYS,
   SHELL_KEYS,
+  STAR_KEYS,
+  URCHIN_KEY,
+  CHAMELEON_KEYS,
+  JELLY_KEYS,
   LEVELS,
   parseMap,
   bubbleCount,
   starsFor,
   shotsForStars,
   emptyProgress,
-  normalizeProgress,
+  loadProgress,
+  serializeProgress,
   recordWin,
+  CLASSIC_ORDER,
   THEMES,
   LEVELS_PER_THEME,
   themeOf,
@@ -54,6 +60,13 @@ test('bicolores y de dos golpes: ninguna en los niveles 1 y 2, y de las dos del 
   }
 });
 
+test('parseMap lee estrellas de mar (1-6), erizos (x), camaleones (A C E F H I) y medusas (J K L M N Q)', () => {
+  const g = parseMap(['1x6', 'AIJ', 'Q..'], 3, 4);
+  assert.deepEqual(g.cells[0], [starValue(0), URCHIN, starValue(5)]);
+  assert.deepEqual(g.cells[1], [chameleonValue(0), chameleonValue(5), jellyValue(0)]);
+  assert.deepEqual(g.cells[2], [jellyValue(5), null, null]);
+});
+
 test('parseMap deja filas libres debajo del mapa para los disparos', () => {
   const g = parseMap(['rrr', 'bbb'], 3);
   assert.equal(g.rows, 2 + BOARD.extraRows);
@@ -61,7 +74,7 @@ test('parseMap deja filas libres debajo del mapa para los disparos', () => {
 
 test('parseMap rechaza filas de otro ancho y letras desconocidas', () => {
   assert.throws(() => parseMap(['rr'], 3, 4));
-  assert.throws(() => parseMap(['rxr'], 3, 4));
+  assert.throws(() => parseMap(['rzr'], 3, 4)); // la x ya es el erizo
 });
 
 test('bubbleCount cuenta las burbujas de un mapa', () => {
@@ -86,43 +99,63 @@ test('shotsForStars coincide con starsFor', () => {
   }
 });
 
-test('recordWin desbloquea el siguiente mapa y guarda la mejor marca', () => {
-  let p = emptyProgress();
-  assert.equal(p.unlocked, 1);
-  p = recordWin(p, 0, 2, 10);
-  assert.equal(p.unlocked, 2);
+test('recordWin guarda la mejor marca de cada mapa', () => {
+  let p = recordWin(emptyProgress(), 0, 2);
   assert.equal(p.stars[0], 2);
-  p = recordWin(p, 0, 1, 10);
+  p = recordWin(p, 0, 1);
   assert.equal(p.stars[0], 2, 'una peor partida no baja las estrellas');
-  assert.equal(p.unlocked, 2, 'repetir un mapa no desbloquea de más');
-  p = recordWin(p, 9, 3, 10);
-  assert.equal(p.unlocked, 10, 'no pasa del número de mapas');
+  p = recordWin(p, 3, 3);
+  assert.deepEqual(p.stars, [2, 0, 0, 3]);
 });
 
-test('normalizeProgress arregla datos guardados rotos', () => {
-  assert.deepEqual(normalizeProgress(null, 10), emptyProgress());
-  assert.deepEqual(normalizeProgress({ unlocked: 99, stars: [3, 'x', 7] }, 10), {
-    unlocked: 10,
-    stars: [3, 0, 3],
-  });
-  assert.equal(normalizeProgress({ unlocked: -3 }, 10).unlocked, 1);
+test('loadProgress arregla datos guardados rotos', () => {
+  assert.deepEqual(loadProgress(null), { stars: Array(LEVELS.length).fill(0) });
+  const p = loadProgress({ stars: { tortuga: [3, 'x', 7], nadie: [3] } });
+  assert.deepEqual(p.stars.slice(0, 4), [3, 0, 3, 0]);
+  assert.equal(p.stars.length, LEVELS.length);
 });
 
-test('normalizeProgress: quien lo tenía todo ganado puede seguir con las temáticas nuevas', () => {
-  // Así quedó guardado al ganar los 50 niveles cuando solo había 5 temáticas:
-  // `unlocked` no podía pasar de 50.
-  const saved = { unlocked: 50, stars: Array(50).fill(3) };
-  const p = normalizeProgress(saved, 120);
-  assert.equal(p.unlocked, 51);
-  assert.equal(themeProgress(p, 5).unlocked, true);
-  assert.equal(themeProgress(p, 5).next, 0);
-  // sin estrellas de más no se abre nada
-  assert.equal(normalizeProgress({ unlocked: 3, stars: [3, 2] }, 120).unlocked, 3);
+test('serializeProgress y loadProgress: se guarda por animal y se recupera igual', () => {
+  const i = THEMES.findIndex((t) => t.key === 'rape') * LEVELS_PER_THEME + 4;
+  const p = recordWin(recordWin(emptyProgress(), 0, 3), i, 2);
+  const saved = serializeProgress(p);
+  assert.deepEqual(Object.keys(saved.stars), ['tortuga', 'rape']);
+  assert.equal(saved.stars.rape[4], 2);
+  assert.deepEqual(loadProgress(JSON.parse(JSON.stringify(saved))).stars, loadProgress({ stars: { tortuga: [3], rape: [0, 0, 0, 0, 2] } }).stars);
 });
 
-test('hay 12 temáticas de 10 niveles, todos con nombre y límite de disparos', () => {
-  assert.equal(THEMES.length, 12);
-  assert.equal(LEVELS.length, 120);
+test('loadProgress: el progreso de la v3 (12 animales seguidos) pasa a cada animal aunque ahora estén en otro orden', () => {
+  // así quedó guardado tras ganar los 120 niveles de los 12 primeros animales
+  const legacy = { unlocked: 120, stars: Array(120).fill(3) };
+  const p = loadProgress(null, legacy);
+  const at = (key) => themeProgress(p, THEMES.findIndex((t) => t.key === key));
+  for (const key of CLASSIC_ORDER) assert.equal(at(key).completed, true, key);
+  // los nuevos que van justo después de uno completado se abren en su nivel 1
+  assert.equal(at('loro').next, 0, 'después del pez globo');
+  assert.equal(at('espada').next, 0, 'después del tiburón');
+  assert.equal(at('calamar').next, 0, 'después del pez abisal');
+  // los demás nuevos esperan a que se complete el anterior
+  assert.equal(at('angel').unlocked, false);
+  assert.equal(at('cocodrilo').unlocked, false);
+  // lo guardado ahora tiene prioridad sobre lo de la v3
+  assert.equal(loadProgress({ stars: {} }, legacy).stars[0], 0);
+});
+
+test('themeProgress: un animal con niveles ganados sigue abierto aunque el anterior no esté completado', () => {
+  const t = THEMES.findIndex((th) => th.key === 'delfin');
+  const p = recordWin(emptyProgress(), t * LEVELS_PER_THEME, 3);
+  assert.equal(themeProgress(p, t - 1).unlocked, false);
+  assert.equal(themeProgress(p, t).unlocked, true);
+  assert.equal(themeProgress(p, t).next, 1);
+});
+
+test('hay 40 temáticas de 10 niveles en 8 zonas de 5, todos con nombre y límite de disparos', () => {
+  assert.equal(THEMES.length, 40);
+  assert.equal(LEVELS.length, 400);
+  assert.equal(new Set(THEMES.map((t) => t.key)).size, 40, 'claves repetidas');
+  const zones = Object.groupBy(THEMES, (t) => t.group);
+  assert.deepEqual(Object.values(zones).map((z) => z.length), Array(8).fill(5));
+  assert.equal(THEMES.filter((t) => t.fresh).length, 28);
   for (const theme of THEMES) {
     assert.ok(theme.name && theme.zone && theme.accent);
     assert.equal(theme.maps.length, LEVELS_PER_THEME);
@@ -239,7 +272,7 @@ for (const [i, level] of LEVELS.entries()) {
   test(`${THEMES[level.theme].name} ${level.number} (${level.name}) es grande, válido y se puede ganar`, () => {
     for (const row of level.map) {
       assert.equal(row.length, BOARD.cols, `fila «${row}» no mide ${BOARD.cols}`);
-      for (const ch of row) assert.ok(ch === '.' || ch === 'v' || (COLOR_KEYS + BICOLOR_KEYS + SHELL_KEYS).includes(ch), `letra desconocida «${ch}»`);
+      for (const ch of row) assert.ok(ch === '.' || ch === 'v' || ch === URCHIN_KEY || (COLOR_KEYS + BICOLOR_KEYS + SHELL_KEYS + STAR_KEYS + CHAMELEON_KEYS + JELLY_KEYS).includes(ch), `letra desconocida «${ch}»`);
     }
     assert.ok(level.map.length >= MIN_ROWS, 'el mapa es pequeño');
     // casi todas las perlas tienen pareja: las sueltas frustran

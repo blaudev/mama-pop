@@ -3,12 +3,18 @@
 // Cada mapa es una lista de filas de 10 caracteres (la fila 0 es el techo):
 //   r rojo · o naranja · y amarillo · g verde · b azul · p morado · . hueco
 //   v ancla · R O Y G B P de dos golpes (tapada, de ese color) · a c d e f h i
-//   j k l m n q s t bicolores (ver BICOLOR_KEYS)
+//   j k l m n q s t bicolores (ver BICOLOR_KEYS) · 1 2 3 4 5 6 estrella de mar
+//   (de color rojo… morado) · x erizo · A C E F H I camaleón (que empieza rojo…
+//   morado) · J K L M N Q medusa eléctrica (roja… morada)
 // La 2.ª, 4.ª, 6.ª… fila se dibujan desplazadas media burbuja a la
 // derecha; por eso suelen dejar libre la última columna, para quedar centradas.
 
-import { createGrid, anchorValue, bicolorValue, shellValue } from './logic.js';
+import { createGrid, anchorValue, bicolorValue, shellValue, starValue, URCHIN, chameleonValue, jellyValue } from './logic.js';
 import { GENERATED_MAPS } from './maps.js';
+import * as helado from './zones/helado.js';
+import * as kelp from './zones/kelp.js';
+import * as manglar from './zones/manglar.js';
+import * as volcan from './zones/volcan.js';
 
 export const BOARD = {
   cols: 10,
@@ -42,6 +48,14 @@ export const BICOLOR_PAIRS = COLOR_KEYS.split('').flatMap((_, a) =>
 );
 /** Letra de un ancla en los mapas: al tocarla rompe lo que hay hacia donde apunta su flecha. */
 export const ANCHOR_KEY = 'v';
+/** Estrellas de mar, una letra por color (roja… morada): al salir del tablero devuelven disparos. */
+export const STAR_KEYS = '123456';
+/** Letra del erizo: sin color, solo cae. */
+export const URCHIN_KEY = 'x';
+/** Camaleones, por el color con el que empiezan: cambian de color tras cada disparo. */
+export const CHAMELEON_KEYS = 'ACEFHI';
+/** Medusas eléctricas, por color: al romperse rompen toda su fila. */
+export const JELLY_KEYS = 'JKLMNQ';
 
 /**
  * Pone anclas en un mapa: en la casilla central de una fila desplazada cada
@@ -574,15 +588,14 @@ const reef = Object.fromEntries(REEF_MAPS.map((level) => [level.name, level]));
 /** Formas del Pulpo, en el orden de sus niveles (las usa tools/generate-maps.js). */
 export const REEF_SHAPES = REEF_ORDER.map((name) => reef[name].map);
 
-/** `accent` colorea la interfaz de la temática; su escena de fondo está en game.js (SCENES). */
-export const THEMES = [
+/** Los 12 primeros animales. `accent` colorea la interfaz de la temática; su escena de fondo está en game.js (SCENES). */
+const CLASSIC_THEMES = [
   {
     key: 'tortuga',
     name: 'Tortuga',
     zone: 'Aguas poco profundas · 0–10 m',
     accent: '#7ff0b0',
     names: ['Nido', 'Arena', 'Primera ola', 'Caparazón', 'Algas', 'Corriente', 'Arrecife', 'Gaviotas', 'Mar abierto', 'Gran tortuga'],
-    maps: GENERATED_MAPS.tortuga,
   },
   {
     key: 'pulpo',
@@ -590,7 +603,6 @@ export const THEMES = [
     zone: 'Arrecife de coral · 10–30 m',
     accent: '#ff9e85',
     names: ['Coral', 'Cueva', 'Tinta', 'Ventosas', 'Camuflaje', 'Laberinto', 'Rocas', 'Anémonas', 'Ocho brazos', 'Gran pulpo'],
-    maps: GENERATED_MAPS.pulpo,
   },
   {
     key: 'caballito',
@@ -598,7 +610,6 @@ export const THEMES = [
     zone: 'Pradera de algas · 30–60 m',
     accent: '#ffd27a',
     names: ['Burbujas', 'Cola', 'Pradera', 'Remolino', 'Pareja', 'Corriente', 'Espesura', 'Marea', 'Bosque de algas', 'Gran caballito'],
-    maps: GENERATED_MAPS.caballito,
   },
   {
     key: 'medusa',
@@ -606,7 +617,6 @@ export const THEMES = [
     zone: 'Mar abierto · 60–200 m',
     accent: '#d2b6ff',
     names: ['Destello', 'Deriva', 'Velo', 'Brillo', 'Picadura', 'Enjambre', 'Luna', 'Tormenta', 'Abismo azul', 'Gran medusa'],
-    maps: GENERATED_MAPS.medusa,
   },
   {
     key: 'ballena',
@@ -614,7 +624,6 @@ export const THEMES = [
     zone: 'Gran profundidad · 200–1000 m',
     accent: '#8fd0ff',
     names: ['Canto', 'Krill', 'Chorro', 'Inmersión', 'Oscuridad', 'Sónar', 'Gigantes', 'Fosa', 'Silencio', 'Gran ballena'],
-    maps: GENERATED_MAPS.ballena,
   },
   {
     key: 'payaso',
@@ -622,7 +631,6 @@ export const THEMES = [
     zone: 'Jardín de anémonas · mar tropical',
     accent: '#ffb070',
     names: ['Anémona', 'Naranja', 'Rayas', 'Escondite', 'Pececitos', 'Arrecife', 'Corales', 'Agua tibia', 'Jardín', 'Gran pez payaso'],
-    maps: GENERATED_MAPS.payaso,
   },
   {
     key: 'cangrejo',
@@ -630,7 +638,6 @@ export const THEMES = [
     zone: 'Rocas de la orilla · mar tropical',
     accent: '#ff8a7e',
     names: ['Arena', 'Pinzas', 'De lado', 'Charco', 'Rocas', 'Marea baja', 'Concha', 'Espuma', 'Acantilado', 'Gran cangrejo'],
-    maps: GENERATED_MAPS.cangrejo,
   },
   {
     key: 'globo',
@@ -638,7 +645,6 @@ export const THEMES = [
     zone: 'Laguna de coral · mar tropical',
     accent: '#ffe07a',
     names: ['Hinchado', 'Pinchitos', 'Laguna', 'Lunares', 'Burbujón', 'Coral', 'Escondrijo', 'Remolino', 'Globo gigante', 'Gran pez globo'],
-    maps: GENERATED_MAPS.globo,
   },
   {
     key: 'delfin',
@@ -646,7 +652,6 @@ export const THEMES = [
     zone: 'Olas de alta mar · mar abierto',
     accent: '#9fd0ff',
     names: ['Salto', 'Silbido', 'Ola', 'Manada', 'Estela', 'Piruetas', 'Juego', 'Alta mar', 'Horizonte', 'Gran delfín'],
-    maps: GENERATED_MAPS.delfin,
   },
   {
     key: 'manta',
@@ -654,7 +659,6 @@ export const THEMES = [
     zone: 'Canal de las mantas · mar abierto',
     accent: '#a9c4ff',
     names: ['Vuelo', 'Aletas', 'Deslizar', 'Canal', 'Sombra', 'Plancton', 'Planeo', 'Agua fría', 'Alas de mar', 'Gran manta'],
-    maps: GENERATED_MAPS.manta,
   },
   {
     key: 'tiburon',
@@ -662,7 +666,6 @@ export const THEMES = [
     zone: 'Barco hundido · mar abierto',
     accent: '#c4dced',
     names: ['Aleta', 'Casco', 'Proa', 'Dientes', 'Tesoro', 'Bodega', 'Mástil', 'Patrulla', 'Naufragio', 'Gran tiburón'],
-    maps: GENERATED_MAPS.tiburon,
   },
   {
     key: 'rape',
@@ -670,11 +673,44 @@ export const THEMES = [
     zone: 'La fosa oscura · 1000–4000 m',
     accent: '#fff6a8',
     names: ['Farolillo', 'Penumbra', 'Destellos', 'Fosa', 'Chimenea', 'Presión', 'Luz propia', 'Negrura', 'Fondo del mar', 'Gran pez abisal'],
-    maps: GENERATED_MAPS.rape,
   },
 ];
 
-/** Todos los niveles seguidos (temática 1 nivel 1, …, temática 12 nivel 10), con su nombre y temática. */
+/** Orden de los 12 primeros animales antes de las zonas nuevas (así se guardaba el progreso hasta la v3). */
+export const CLASSIC_ORDER = CLASSIC_THEMES.map((theme) => theme.key);
+
+/**
+ * Zonas del mapa de animales, de la superficie al fondo, con sus animales en
+ * orden. Los nuevos (sus dibujos, escenas y nombres están en src/zones/) van
+ * marcados con `fresh` y llevan la etiqueta «¡NUEVO!» hasta completarlos.
+ */
+const ZONES = [
+  ['Primeras aguas', ['tortuga', 'pulpo', 'caballito', 'medusa', 'ballena']],
+  ['Mar tropical', ['payaso', 'cangrejo', 'globo', 'loro', 'angel']],
+  ['Manglar', ['cocodrilo', 'manati', 'arquero', 'fango', 'caracola']],
+  ['Bosque de kelp', ['nutria', 'pezluna', 'langosta', 'morena', 'leonmarino']],
+  ['Mar abierto', ['delfin', 'manta', 'tiburon', 'espada', 'volador']],
+  ['Mar helado', ['pinguino', 'foca', 'morsa', 'narval', 'orca']],
+  ['La fosa', ['rape', 'calamar', 'vibora', 'hacha', 'dumbo']],
+  ['Volcán submarino', ['tubicola', 'yeti', 'gamba', 'caracol', 'dragon']],
+];
+const classic = Object.fromEntries(CLASSIC_THEMES.map((theme) => [theme.key, theme]));
+const fresh = Object.fromEntries([helado, kelp, manglar, volcan].flatMap((z) => z.THEMES).map((theme) => [theme.key, theme]));
+
+/** Dibujos (para THEME_ART) y escenas de fondo (para SCENES de game.js) de los animales nuevos. */
+export const ZONE_ART = Object.assign({}, ...[helado, kelp, manglar, volcan].map((z) => z.ART));
+export const ZONE_SCENES = Object.assign({}, ...[helado, kelp, manglar, volcan].map((z) => z.SCENES));
+
+/** Todas las temáticas, en el orden en que se juegan; `group` es su zona. */
+export const THEMES = ZONES.flatMap(([group, keys]) =>
+  keys.map((key) => {
+    const theme = classic[key] ?? fresh[key];
+    if (!theme) throw new Error(`Falta la temática ${key}`);
+    return { ...theme, group, fresh: !classic[key], maps: GENERATED_MAPS[key] ?? [] };
+  }),
+);
+
+/** Todos los niveles seguidos (temática 1 nivel 1, …, última temática nivel 10), con su nombre y temática. */
 export const LEVELS = THEMES.flatMap((theme, t) =>
   theme.maps.map((level, i) => ({ ...level, name: theme.names[i], theme: t, number: i + 1 })),
 );
@@ -686,17 +722,19 @@ export function themeOf(index) {
 
 /**
  * Cómo va una temática: si está abierta, si está completada, sus estrellas,
- * el nivel que toca (índice dentro de la temática, o null si ya está acabada)
- * y en qué niveles se puede entrar (`open`: los ganados y el que toca). Con
- * `allOpen` (en desarrollo, ver isDevHost) todo está abierto, sin tocar el
- * progreso guardado.
+ * el nivel que toca (índice dentro de la temática, o null si ya está acabada
+ * o cerrada) y en qué niveles se puede entrar (`open`: los ganados y el que
+ * toca). Una temática se abre al completar la anterior, y sigue abierta si ya
+ * tiene algún nivel ganado (al añadir animales en medio, los que ya se habían
+ * jugado no se cierran). Con `allOpen` (en desarrollo, ver isDevHost) todo
+ * está abierto, sin tocar el progreso guardado.
  */
 export function themeProgress(progress, t, { allOpen = false } = {}) {
-  const first = t * LEVELS_PER_THEME;
-  const best = Array.from({ length: LEVELS_PER_THEME }, (_, i) => progress.stars[first + i] ?? 0);
+  const bestOf = (k) => Array.from({ length: LEVELS_PER_THEME }, (_, i) => progress.stars[k * LEVELS_PER_THEME + i] ?? 0);
+  const best = bestOf(t);
   const completed = best[LEVELS_PER_THEME - 1] > 0;
-  const reached = progress.unlocked > first;
-  const next = !reached || completed ? null : Math.min(progress.unlocked - 1 - first, LEVELS_PER_THEME - 1);
+  const reached = t === 0 || bestOf(t - 1)[LEVELS_PER_THEME - 1] > 0 || best.some((s) => s > 0);
+  const next = !reached || completed ? null : Math.min(best.findLastIndex((s) => s > 0) + 1, LEVELS_PER_THEME - 1);
   const open = best.map((stars, i) => allOpen || stars > 0 || next === i);
   return { unlocked: allOpen || reached, completed, best, stars: best.reduce((a, b) => a + b, 0), next, open };
 }
@@ -732,6 +770,16 @@ export function parseMap(map, cols = BOARD.cols, rows = map.length + BOARD.extra
         grid.cells[r][c] = bicolorValue(...BICOLOR_PAIRS[BICOLOR_KEYS.indexOf(ch)]);
         return;
       }
+      if (ch === URCHIN_KEY) {
+        grid.cells[r][c] = URCHIN;
+        return;
+      }
+      for (const [keys, value] of [[STAR_KEYS, starValue], [CHAMELEON_KEYS, chameleonValue], [JELLY_KEYS, jellyValue]]) {
+        if (keys.includes(ch)) {
+          grid.cells[r][c] = value(keys.indexOf(ch));
+          return;
+        }
+      }
       const color = COLOR_KEYS.indexOf(ch);
       if (color === -1) throw new Error(`Letra desconocida «${ch}» en la fila ${r}`);
       grid.cells[r][c] = color;
@@ -763,33 +811,49 @@ export function shotsForStars(stars, budget) {
 }
 
 // ── Progreso ─────────────────────────────────────────────────────────────
+// En memoria, `stars` va por niveles en el orden de LEVELS. Se guarda por
+// animal ({ stars: { tortuga: [3, 2, …] } }), para que añadir animales en medio
+// no descoloque nada.
 
 export function emptyProgress() {
-  return { unlocked: 1, stars: [] };
+  return { stars: [] };
 }
 
-/** Limpia lo que venga del almacenamiento, que puede estar roto o ser antiguo. */
-export function normalizeProgress(raw, total) {
-  if (!raw || typeof raw !== 'object') return emptyProgress();
-  const stars = Array.isArray(raw.stars)
-    ? raw.stars.slice(0, total).map((s) => (Number.isInteger(s) ? Math.min(Math.max(s, 0), 3) : 0))
-    : [];
-  // Siempre abierto el nivel que va después del último ganado: al añadir
-  // temáticas, quien lo tenía todo ganado (con `unlocked` en el tope de antes)
-  // sigue por la primera nueva.
-  const lastWon = stars.findLastIndex((s) => s > 0);
-  const saved = Number.isInteger(raw.unlocked) ? raw.unlocked : 1;
-  const unlocked = Math.min(Math.max(saved, lastWon + 2, 1), total);
-  return { unlocked, stars };
+const cleanStars = (s) => (Number.isInteger(s) ? Math.min(Math.max(s, 0), 3) : 0);
+
+/** Lo que se guarda: las estrellas de cada animal que tenga alguna. */
+export function serializeProgress(progress) {
+  const out = {};
+  THEMES.forEach((theme, t) => {
+    const best = progress.stars.slice(t * LEVELS_PER_THEME, (t + 1) * LEVELS_PER_THEME).map(cleanStars);
+    if (best.some((s) => s > 0)) out[theme.key] = best;
+  });
+  return { stars: out };
 }
 
-/** Devuelve el progreso tras ganar el mapa `index` con `stars` estrellas. */
-export function recordWin(progress, index, stars, total) {
+/**
+ * Progreso a partir de lo guardado, que puede estar roto o ser antiguo: `saved`
+ * es el de ahora (por animal); si no hay, `legacy` es el de la v3, una lista de
+ * estrellas en el orden de los 12 primeros animales (CLASSIC_ORDER).
+ */
+export function loadProgress(saved, legacy = null) {
+  const byKey = {};
+  if (saved && typeof saved === 'object' && saved.stars && typeof saved.stars === 'object' && !Array.isArray(saved.stars)) {
+    Object.assign(byKey, saved.stars);
+  } else if (legacy && typeof legacy === 'object' && Array.isArray(legacy.stars)) {
+    CLASSIC_ORDER.forEach((key, t) => (byKey[key] = legacy.stars.slice(t * LEVELS_PER_THEME, (t + 1) * LEVELS_PER_THEME)));
+  }
+  const stars = THEMES.flatMap((theme) => {
+    const best = Array.isArray(byKey[theme.key]) ? byKey[theme.key] : [];
+    return Array.from({ length: LEVELS_PER_THEME }, (_, i) => cleanStars(best[i]));
+  });
+  return { stars };
+}
+
+/** Devuelve el progreso tras ganar el mapa `index` con `stars` estrellas (se queda la mejor marca). */
+export function recordWin(progress, index, stars) {
   const next = [...progress.stars];
   next[index] = Math.max(next[index] ?? 0, stars);
   for (let i = 0; i < next.length; i++) next[i] ??= 0;
-  return {
-    unlocked: Math.min(total, Math.max(progress.unlocked, index + 2)),
-    stars: next,
-  };
+  return { stars: next };
 }

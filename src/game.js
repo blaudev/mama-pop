@@ -46,14 +46,27 @@ import {
   anchorBlast,
   rotateAnchors,
   visibleRows,
+  isStar,
+  isUrchin,
+  isChameleon,
+  isJelly,
+  rotateChameleons,
+  STAR_BONUS,
+  starValue,
+  URCHIN,
+  chameleonValue,
+  jellyValue,
 } from './logic.js';
 import { launcherLayout, launcherPositions, hitsLauncher, inCancelZone, readyToShoot } from './launcher.js';
-import { BOARD, LEVELS, THEMES, LEVELS_PER_THEME, themeOf, themeProgress, isDevHost, parseMap, starsFor, shotsForStars, normalizeProgress, recordWin } from './levels.js';
+import { BOARD, LEVELS, THEMES, LEVELS_PER_THEME, themeOf, themeProgress, isDevHost, parseMap, starsFor, shotsForStars, loadProgress, serializeProgress, recordWin, ZONE_ART, ZONE_SCENES } from './levels.js';
 import { THEME_ART, animalSvg } from './animals.js';
 import { startDiveSea, divePos, divePath, mix } from './dive.js';
 import { DEDICATION, MOM_SVG, CLOUD_SVG, HANDSOME_SVG, WINE_SVG } from './dedication.js';
 import { isDeliberateShot } from './input.js';
 import { CAMEO_EVERY, CAMEO_FIRST, makeCameo, cameoPose } from './cameo.js';
+
+// los dibujos de los animales nuevos están en src/zones/
+Object.assign(THEME_ART, ZONE_ART);
 
 // ── Configuración ────────────────────────────────────────────────────────
 // Todo lo del mapa se calcula en coordenadas del mapa; `state.cam` dice
@@ -67,8 +80,9 @@ const HOVER_SPEED = 7; // la transición del hover tarda ~1/7 s
 const SPEED = 1150; // px/s
 const ROCKET_SPEED = 820; // px/s: algo más lento que una perla, para que se vea cómo lo rompe todo
 const MIN_ANGLE = BOARD.minAngle;
-// v3: niveles por temáticas de animales. El progreso anterior no se aprovecha.
-const PROGRESS_KEY = 'progress-v3';
+// v4: las estrellas se guardan por animal. El de la v3 (12 animales seguidos) se pasa a la v4 al abrir.
+const PROGRESS_KEY = 'progress-v4';
+const LEGACY_PROGRESS_KEY = 'progress-v3';
 // En desarrollo (el ordenador o la red de casa) todos los niveles están abiertos, para probar cambios.
 const DEV = isDevHost(location.hostname);
 const progressOf = (t) => themeProgress(state.progress, t, { allOpen: DEV });
@@ -458,15 +472,12 @@ const sfx = (() => {
     },
     /** Destello de la perla arcoíris al pegarse. */
     sparkle: () => [12, 14, 16, 19].forEach((n, i) => bell(note(n), { vol: 0.045, delay: i * 0.05, decay: 0.5 })),
+    /** Una estrella de mar llega al contador: tres campanitas que suben. */
+    bonus: () => [14, 19, 26].forEach((n, i) => bell(note(n), { vol: 0.06, delay: i * 0.07, decay: 0.6 })),
     /** Un ancla salta: zumbido que sube y baja, como un rayo de arriba abajo. */
     zap: (delay = 0) => {
       voice(220, { type: 'sawtooth', to: 1400, glide: 0.12, vol: 0.06, decay: 0.18, delay, lp: 2400, reverb: 0.8 });
       hiss({ from: 3000, to: 600, dur: 0.25, vol: 0.06, delay });
-    },
-    /** El animal de la temática saluda: dos campanitas alegres. */
-    hello: () => {
-      bell(note(9), { vol: 0.035, decay: 0.4 });
-      bell(note(12), { vol: 0.035, delay: 0.14, decay: 0.5 });
     },
     /** Clic metálico al cargar o descargar una bola especial. */
     arm: (on) => {
@@ -567,9 +578,12 @@ const ANCHOR_TONE = { base: '#9fb4c8', light: '#e6f3ff', dark: '#3c4f63' };
 const SMOKE_TONE = { base: '#d9e4ef', light: '#ffffff', dark: '#7d8fa3' };
 // Burbujas de dos golpes, mientras siguen tapadas: perla misteriosa de nácar.
 const SHELL_TONE = { base: '#7c6bb8', light: '#efe6ff', dark: '#2f2560' };
+// Erizo: morado oscuro con pinchos.
+const URCHIN_TONE = { base: '#5a2f6e', light: '#c79be0', dark: '#24102e' };
 function toneOf(v) {
   if (isAnchor(v)) return ANCHOR_TONE;
   if (isShell(v)) return SHELL_TONE;
+  if (isUrchin(v)) return URCHIN_TONE;
   return COLORS[colorsOf(v)[0]];
 }
 
@@ -697,8 +711,209 @@ function drawAnchorArrow(ctx, x, y, dir, scale = 1) {
   ctx.restore();
 }
 
+/** Erizo: bola morada oscura con pinchos alrededor y dos ojitos. */
+const urchinSprite = (() => {
+  const size = Math.ceil((R * 2 + 4) * DPR);
+  const c = document.createElement('canvas');
+  c.width = c.height = size;
+  const g = c.getContext('2d');
+  g.scale(DPR, DPR);
+  const cx = R + 2;
+  const r = R - BUBBLE_GAP;
+  // pinchos: triángulos finos que salen del cuerpo hasta el borde de la casilla
+  // con un borde claro, para que se vean sobre el agua oscura
+  g.fillStyle = '#7a3f96';
+  g.strokeStyle = '#e6c8ff';
+  g.lineWidth = 1;
+  g.lineJoin = 'round';
+  for (let i = 0; i < 14; i++) {
+    const a = (i / 14) * Math.PI * 2;
+    const w = 0.2;
+    g.beginPath();
+    g.moveTo(cx + Math.cos(a - w) * r * 0.6, cx + Math.sin(a - w) * r * 0.6);
+    g.lineTo(cx + Math.cos(a) * (r + 1), cx + Math.sin(a) * (r + 1));
+    g.lineTo(cx + Math.cos(a + w) * r * 0.6, cx + Math.sin(a + w) * r * 0.6);
+    g.fill();
+    g.stroke();
+  }
+  const body = g.createRadialGradient(cx - r * 0.2, cx - r * 0.25, r * 0.05, cx, cx, r * 0.72);
+  body.addColorStop(0, URCHIN_TONE.light);
+  body.addColorStop(0.5, URCHIN_TONE.base);
+  body.addColorStop(1, URCHIN_TONE.dark);
+  g.fillStyle = body;
+  g.beginPath();
+  g.arc(cx, cx, r * 0.68, 0, Math.PI * 2);
+  g.fill();
+  for (const dx of [-0.24, 0.24]) {
+    g.fillStyle = '#fff';
+    g.beginPath();
+    g.arc(cx + dx * r, cx - r * 0.05, r * 0.15, 0, Math.PI * 2);
+    g.fill();
+    g.fillStyle = '#1a0a22';
+    g.beginPath();
+    g.arc(cx + dx * r + r * 0.03, cx - r * 0.03, r * 0.08, 0, Math.PI * 2);
+    g.fill();
+  }
+  return c;
+})();
+
+/** Estrella de mar encima de una perla: cinco brazos de color crema con puntitos. */
+function drawStarfish(ctx, x, y, scale) {
+  const r = (R - BUBBLE_GAP) * scale;
+  const spin = Math.sin(state.time * 1.6) * 0.12; // se mece un poco, para que se vea
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(spin);
+  ctx.beginPath();
+  for (let i = 0; i < 10; i++) {
+    const a = -Math.PI / 2 + (i * Math.PI) / 5;
+    const d = i % 2 ? r * 0.4 : r * 0.95;
+    ctx.lineTo(Math.cos(a) * d, Math.sin(a) * d);
+  }
+  ctx.closePath();
+  ctx.fillStyle = '#fff1b8';
+  ctx.strokeStyle = '#6e2f08';
+  ctx.lineWidth = 2.2 * scale;
+  ctx.lineJoin = 'round';
+  ctx.shadowColor = 'rgba(255,230,150,0.9)';
+  ctx.shadowBlur = 5 + 3 * Math.sin(state.time * 3);
+  ctx.fill();
+  ctx.shadowBlur = 0;
+  ctx.stroke();
+  ctx.fillStyle = '#e08a3c';
+  for (let i = 0; i < 5; i++) {
+    const a = -Math.PI / 2 + (i * 2 * Math.PI) / 5;
+    ctx.beginPath();
+    ctx.arc(Math.cos(a) * r * 0.52, Math.sin(a) * r * 0.52, 1.7 * scale, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+/** Camaleón: aro arcoíris y la cola enroscada en blanco encima de su color. */
+function drawChameleonMark(ctx, x, y, scale) {
+  const r = (R - BUBBLE_GAP) * scale;
+  ctx.save();
+  ctx.translate(x, y);
+  const ring = ctx.createConicGradient(state.time * 1.5, 0, 0);
+  COLORS.forEach((c, i) => ring.addColorStop(i / COLORS.length, c.base));
+  ring.addColorStop(1, COLORS[0].base);
+  ctx.strokeStyle = ring;
+  ctx.lineWidth = 4.2 * scale;
+  ctx.beginPath();
+  ctx.arc(0, 0, r - 2 * scale, 0, Math.PI * 2);
+  ctx.stroke();
+  // cola en espiral: blanca con un borde oscuro, para que se lea sobre cualquier color
+  const spiral = new Path2D();
+  for (let i = 0; i <= 40; i++) {
+    const a = (i / 40) * Math.PI * 3.2;
+    const d = r * 0.66 * (1 - i / 48);
+    spiral.lineTo(Math.cos(a) * d, Math.sin(a) * d);
+  }
+  ctx.lineCap = 'round';
+  ctx.strokeStyle = 'rgba(20,20,40,0.6)';
+  ctx.lineWidth = 4.6 * scale;
+  ctx.stroke(spiral);
+  ctx.strokeStyle = '#ffffff';
+  ctx.lineWidth = 2.4 * scale;
+  ctx.stroke(spiral);
+  ctx.restore();
+}
+
+/** Medusa eléctrica: silueta blanca de medusa y un brillo azul eléctrico que parpadea. */
+function drawJellyMark(ctx, x, y, scale) {
+  const r = (R - BUBBLE_GAP) * scale;
+  ctx.save();
+  ctx.translate(x, y);
+  const flick = 0.55 + 0.45 * Math.abs(Math.sin(state.time * 5 + x));
+  ctx.shadowColor = `rgba(140,240,255,${flick})`;
+  ctx.shadowBlur = 8;
+  const dome = new Path2D();
+  dome.moveTo(-r * 0.66, r * 0.06);
+  dome.bezierCurveTo(-r * 0.66, -r * 0.8, r * 0.66, -r * 0.8, r * 0.66, r * 0.06);
+  dome.closePath();
+  const legs = new Path2D();
+  for (const k of [-0.4, 0, 0.4]) {
+    legs.moveTo(k * r, r * 0.08);
+    legs.quadraticCurveTo(k * r - r * 0.18, r * 0.34, k * r, r * 0.5);
+    legs.quadraticCurveTo(k * r + r * 0.18, r * 0.66, k * r, r * 0.82);
+  }
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  // borde oscuro debajo y la medusa blanca encima
+  ctx.strokeStyle = 'rgba(10,30,60,0.65)';
+  ctx.lineWidth = 3.2 * scale;
+  ctx.stroke(dome);
+  ctx.lineWidth = 4.4 * scale;
+  ctx.stroke(legs);
+  ctx.fillStyle = '#ffffff';
+  ctx.fill(dome);
+  ctx.shadowBlur = 0;
+  ctx.strokeStyle = '#ffffff';
+  ctx.lineWidth = 2.2 * scale;
+  ctx.stroke(legs);
+  // rayito
+  ctx.fillStyle = `rgba(255,214,40,${0.7 + 0.3 * flick})`;
+  ctx.beginPath();
+  ctx.moveTo(r * 0.12, -r * 0.56);
+  ctx.lineTo(-r * 0.18, -r * 0.18);
+  ctx.lineTo(r * 0.03, -r * 0.18);
+  ctx.lineTo(-r * 0.12, r * 0.02);
+  ctx.lineTo(r * 0.24, -r * 0.32);
+  ctx.lineTo(r * 0.03, -r * 0.32);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+}
+
+/**
+ * Halo que late alrededor de las burbujas especiales del mapa, para que se
+ * distingan de lejos de una perla normal. `color` es un 'r,g,b'; el del
+ * camaleón (null) va dando la vuelta a los colores.
+ */
+function drawHalo(ctx, x, y, scale, color, alpha) {
+  const r = (R - BUBBLE_GAP) * scale;
+  const pulse = 0.5 + 0.5 * Math.sin(state.time * 3.2 + x * 0.05);
+  const rgb = color ?? (() => {
+    const n = parseInt(COLORS[Math.floor(state.time * 1.5) % COLORS.length].base.slice(1), 16);
+    return `${n >> 16},${(n >> 8) & 255},${n & 255}`;
+  })();
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.strokeStyle = `rgba(${rgb},${0.55 + 0.4 * pulse})`;
+  ctx.lineWidth = 2.5 * scale;
+  ctx.shadowColor = `rgba(${rgb},1)`;
+  ctx.shadowBlur = (6 + 8 * pulse) * scale;
+  ctx.beginPath();
+  ctx.arc(x, y, r + 1.5 * scale, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.restore();
+}
+
 function drawBubble(ctx, x, y, color, scale = 1, alpha = 1) {
   const s = (R + 2) * scale;
+  if (isUrchin(color)) {
+    drawHalo(ctx, x, y, scale, '214,170,255', alpha * 0.8);
+    ctx.globalAlpha = alpha;
+    ctx.drawImage(urchinSprite, x - s, y - s, s * 2, s * 2);
+    ctx.globalAlpha = 1;
+    return;
+  }
+  if (isStar(color) || isChameleon(color) || isJelly(color)) {
+    // perla de su color con su dibujo encima; el camaleón da un saltito al cambiar de color
+    const k = isChameleon(color) ? Math.min(1, (state.time - (state.anchorTurnAt ?? -9)) / ANCHOR_TURN) : 1;
+    const sc = scale * (1 + 0.18 * Math.sin(Math.PI * k));
+    const ss = (R + 2) * sc;
+    drawHalo(ctx, x, y, sc, isStar(color) ? '255,214,90' : isJelly(color) ? '110,230,255' : null, alpha);
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.drawImage(sprites[colorsOf(color)[0]], x - ss, y - ss, ss * 2, ss * 2);
+    if (isStar(color)) drawStarfish(ctx, x, y, sc);
+    else if (isChameleon(color)) drawChameleonMark(ctx, x, y, sc);
+    else drawJellyMark(ctx, x, y, sc);
+    ctx.restore();
+    return;
+  }
   if (isAnchor(color)) {
     // brilla con un pulso suave para que se vea que es especial
     ctx.save();
@@ -784,7 +999,7 @@ const state = {
   levelIndex: 0,
   score: 0,
   shots: 0, // disparos usados en el mapa actual
-  progress: normalizeProgress(store.get(PROGRESS_KEY, null), LEVELS.length),
+  progress: loadProgress(store.get(PROGRESS_KEY, null), store.get(LEGACY_PROGRESS_KEY, null)),
   current: 0,
   next: 0,
   angle: Math.PI / 2,
@@ -854,6 +1069,7 @@ function startLevel(index) {
   state.gridVersion = (state.gridVersion || 0) + 1;
   state.score = 0;
   state.shots = 0;
+  state.bonus = 0; // disparos devueltos por las estrellas de mar
   state.effects = [];
   state.history = [];
   state.streak = 0;
@@ -883,6 +1099,48 @@ function startLevel(index) {
   }
   hideOverlay();
   updateHud();
+  introduceNewBubbles();
+}
+
+// Burbujas especiales nuevas: la primera vez que salen en un mapa, una tarjeta
+// explica qué hacen. Se recuerda cuáles se han visto.
+const BUBBLE_INTROS = [
+  { kind: 'star', is: isStar, sample: starValue(4), title: '¡Estrella de mar!', text: 'Explota con las de su color. Cuando sale del mapa, explotando o cayendo, te devuelve <strong>3 disparos</strong>.' },
+  { kind: 'urchin', is: isUrchin, sample: URCHIN, title: '¡Erizo!', text: 'No tiene color: no explota con nada. Rompe lo que lo sujeta para que <strong>caiga</strong>. El cohete y la mina también lo rompen.' },
+  { kind: 'chameleon', is: isChameleon, sample: chameleonValue(3), title: '¡Camaleón!', text: 'Después de cada disparo <strong>cambia de color</strong>. Explota con las del color que tenga en ese momento.' },
+  { kind: 'jelly', is: isJelly, sample: jellyValue(5), title: '¡Medusa eléctrica!', text: 'Explota con las de su color y su descarga rompe <strong>toda su fila</strong> de lado a lado.' },
+];
+const SEEN_KEY = 'seen-bubbles';
+
+function introduceNewBubbles() {
+  const seen = new Set(store.get(SEEN_KEY, []));
+  const cells = state.grid.cells.flat();
+  const fresh = BUBBLE_INTROS.filter((b) => !seen.has(b.kind) && cells.some(b.is));
+  if (!fresh.length) return;
+  fresh.forEach((b) => seen.add(b.kind));
+  store.set(SEEN_KEY, [...seen]);
+  const index = state.levelIndex;
+  const show = (i) => {
+    if (state.levelIndex !== index || !state.inLevel) return;
+    const b = fresh[i];
+    showOverlay({
+      title: b.title,
+      text: `<img class="bubble-intro" src="${bubbleImage(b.sample)}" alt="" width="84" height="84"><br>${b.text}`,
+      actions: [{ label: i + 1 < fresh.length ? 'Siguiente' : '¡A jugar!', onClick: () => (i + 1 < fresh.length ? show(i + 1) : hideOverlay()) }],
+    });
+  };
+  show(0);
+}
+
+/** Dibujo de una burbuja en grande, como imagen, para las tarjetas. */
+function bubbleImage(value) {
+  const size = 84;
+  const c = document.createElement('canvas');
+  c.width = c.height = size * DPR;
+  const g = c.getContext('2d');
+  g.scale(DPR, DPR);
+  drawBubble(g, size / 2, size / 2, value, size / (2 * (R + 2)));
+  return c.toDataURL();
 }
 
 function finishIntro() {
@@ -893,7 +1151,9 @@ function finishIntro() {
   state.mode = 'playing';
 }
 
-const shotsLeft = () => LEVELS[state.levelIndex].shots - state.shots;
+const shotsLeft = () => LEVELS[state.levelIndex].shots + state.bonus - state.shots;
+/** Disparos gastados de verdad (los devueltos por las estrellas de mar no cuentan): los que dan las estrellas del final. */
+const shotsUsed = () => state.shots - state.bonus;
 
 /**
  * La pecera de arriba: el animal de la temática nada hacia la bandera según
@@ -1060,13 +1320,8 @@ function currentTheme() {
 
 // Mapa de animales («Inmersión»): un camino que baja hacia lo hondo con una
 // parada por animal. Grupos de animales, con un cartel donde empieza cada uno.
-const DIVE_GROUPS = [
-  [5, 'Mar tropical'],
-  [8, 'Mar abierto'],
-  [11, 'La fosa'],
-];
-/** Desde qué animal son nuevos (llevan la etiqueta «¡NUEVO!» hasta completarlos). */
-const NEW_FROM = 5;
+/** Carteles del mapa de animales: dónde empieza cada zona (menos la primera), con su nombre. */
+const DIVE_GROUPS = THEMES.flatMap((theme, t) => (t > 0 && theme.group !== THEMES[t - 1].group ? [[t, theme.group]] : []));
 
 /** Mapa de los animales. */
 function showMenu() {
@@ -1117,7 +1372,7 @@ function showMenu() {
       const p = divePos(t, layout);
       const water = THEME_ART[theme.key].water;
       const label = !tp.unlocked ? `Animal ${t + 1}: bloqueado` : `${theme.name}: ${tp.best.filter(Boolean).length} de ${LEVELS_PER_THEME} niveles, ${tp.stars} estrellas`;
-      const isNew = t >= NEW_FROM && tp.unlocked && !tp.completed;
+      const isNew = theme.fresh && tp.unlocked && !tp.completed; // los nuevos llevan «¡NUEVO!» hasta completarlos
       return `<div class="dive-stop ${status}" style="left:${p.x * 100}%; top:${p.y}px; --water:${water}; --water-light:${mix(water, '#ffffff', 0.35)}">
         <button type="button" class="medal" data-action="theme" data-arg="${t}" ${tp.unlocked ? '' : 'disabled'} aria-label="${esc(label)}">
           ${isNew ? '<span class="new-tag">¡NUEVO!</span>' : ''}
@@ -1323,6 +1578,8 @@ function shootRocket(kind) {
     if (i < 12) sfx.pop(i, delayOf(i), 0);
   });
   anchorBeams(res.anchors ?? [], lastHit);
+  jellyZaps(res.zaps ?? [], lastHit);
+  urchinFeedback(res, lastHit);
   // Lo que se queda colgando sale en palmera cuando el cohete ha pasado.
   const after = (res.popped.length ? delayOf(res.popped.length - 1) : 0) + 0.05;
   res.dropped.forEach((b, i) => {
@@ -1367,6 +1624,7 @@ function shootRocket(kind) {
 function finishRocket(p) {
   state.projectile = null;
   const { popped, dropped } = p.result;
+  starfishBonus(p.result);
   if (popped.length) state.streak++; // cuenta para la racha como cualquier disparo que explota algo
   const gained = popped.length * 10 + (dropped.length ? dropped.length * 20 * Math.ceil(dropped.length / 4) : 0);
   if (gained) {
@@ -1480,6 +1738,69 @@ function anchorBeams(anchors, delay = 0) {
   if (anchors.length) state.shake = Math.max(state.shake, 0.15);
 }
 
+/** Descarga de cada medusa eléctrica que se rompe: un rayo que cruza toda su fila. */
+function jellyZaps(zaps, delay = 0) {
+  zaps.forEach(([r, c], i) => {
+    const { x, y } = cellCenter(state.grid, r, c, R);
+    const points = [];
+    for (let px = 0; px <= W; px += 14) points.push([px, (Math.random() - 0.5) * R * 0.9]);
+    const wait = delay + i * 0.08;
+    state.effects.push({ type: 'zap', x, y, points, t: -wait, life: 0.5 });
+    for (let px = R; px < W; px += R * 2) burst(px, y, { base: '#6ee6ff', light: '#e8fbff' }, { n: 3, speed: 200, size: 2.6, life: 0.45, delay: wait + Math.abs(px - x) / 1400 });
+    sfx.zap(wait);
+  });
+  // un solo letrero por disparo, sobre la primera medusa
+  if (zaps.length) {
+    const [r, c] = zaps[0];
+    const { y } = cellCenter(state.grid, r, c, R);
+    const text = zaps.length === 1 ? '¡Descarga!' : zaps.length === 2 ? '¡Doble descarga!' : `¡Descarga ×${zaps.length}!`;
+    state.effects.push({ type: 'text', x: W / 2, y: y - R * 2.4, text, color: '#9ff0ff', t: -delay, life: 1.1, big: true });
+  }
+  if (zaps.length) {
+    state.shake = Math.max(state.shake, 0.2);
+    flash(0.2, '160,240,255');
+  }
+}
+
+const STAR_TONE = { base: '#ffcf4a', light: '#fff4c0' };
+const URCHIN_SPIKES = { base: '#9a5ac0', light: '#e6c8ff' };
+
+/**
+ * Las estrellas de mar que salen del tablero devuelven disparos. Se cuentan
+ * ya, pero el contador no los enseña hasta que cada estrella llega volando
+ * hasta él (ver 'starfly' y drawShooter), para que se vea de dónde salen.
+ */
+function starfishBonus(res, delay = 0) {
+  if (!res.bonus) return;
+  state.bonus += res.bonus;
+  [...res.popped, ...res.dropped]
+    .filter((b) => isStar(b.color))
+    .forEach((b, i) => {
+      const c = cellCenter(state.grid, b.row, b.col, R);
+      const wait = delay + i * 0.16;
+      burst(c.x, c.y, STAR_TONE, { n: 16, speed: 260, size: 3.6, life: 0.7, delay: wait });
+      state.effects.push({ type: 'text', x: c.x, y: c.y - R, text: '+3', color: '#ffd75e', t: -wait, life: 0.8, big: true });
+      state.effects.push({ type: 'starfly', x0: c.x, y0: c.y - state.cam, amount: STAR_BONUS, t: -(wait + 0.3), life: 0.75 });
+    });
+  sfx.sparkle();
+}
+
+/** Disparos de estrellas de mar que aún van volando hacia el contador. */
+const bonusInFlight = () => state.effects.reduce((n, e) => n + (e.type === 'starfly' && !e.arrived ? e.amount : 0), 0);
+
+/** Erizos que salen del tablero (rotos o caídos): estallido de pinchos y un letrero. */
+function urchinFeedback(res, delay = 0) {
+  const gone = [...res.popped, ...(res.dropped ?? [])].filter((b) => isUrchin(b.color));
+  gone.forEach((b, i) => {
+    const c = cellCenter(state.grid, b.row, b.col, R);
+    burst(c.x, c.y, URCHIN_SPIKES, { n: 14, speed: 300, size: 3, life: 0.6, delay: delay + i * 0.1 });
+  });
+  if (gone.length) {
+    const c = cellCenter(state.grid, gone[0].row, gone[0].col, R);
+    state.effects.push({ type: 'text', x: c.x, y: c.y - R * 2, text: gone.length > 1 ? `¡${gone.length} erizos fuera!` : '¡Erizo fuera!', color: '#e6c8ff', t: -delay, life: 1.1, big: true });
+  }
+}
+
 function land(p) {
   const { row, col } = p.cell;
   const at = cellCenter(state.grid, row, col, R);
@@ -1502,6 +1823,9 @@ function land(p) {
   state.gridVersion = (state.gridVersion || 0) + 1;
   state.projectile = null;
   anchorBeams(res.anchors ?? []);
+  jellyZaps(res.zaps ?? []);
+  starfishBonus(res);
+  urchinFeedback(res);
   // las de dos golpes que se destapan: la concha salta y se ve su color
   (res.uncovered ?? []).forEach(({ row: r, col: c, color }, i) => {
     const { x, y } = cellCenter(state.grid, r, c, R);
@@ -1577,14 +1901,23 @@ function land(p) {
 function settle() {
   // después de cada disparo, todas las flechas de las anclas giran un paso
   rotateAnchors(state.grid);
+  rotateChameleons(state.grid); // y los camaleones cambian de color, con unas chispas del color nuevo
+  const rows = inView();
+  for (let r = rows.from; r <= rows.to; r++) {
+    state.grid.cells[r].forEach((v, c) => {
+      if (!isChameleon(v)) return;
+      const p = cellCenter(state.grid, r, c, R);
+      burst(p.x, p.y, COLORS[colorsOf(v)[0]], { n: 8, speed: 160, size: 2.6, life: 0.45, gravity: 200 });
+    });
+  }
   state.gridVersion = (state.gridVersion || 0) + 1;
   state.anchorTurnAt = state.time;
   if (isEmpty(state.grid)) {
     const index = state.levelIndex;
     const budget = LEVELS[index].shots;
-    const stars = starsFor(state.shots, budget);
-    state.progress = recordWin(state.progress, index, stars, LEVELS.length);
-    store.set(PROGRESS_KEY, state.progress);
+    const stars = starsFor(shotsUsed(), budget);
+    state.progress = recordWin(state.progress, index, stars);
+    store.set(PROGRESS_KEY, serializeProgress(state.progress));
     state.mode = 'cleared';
     state.inLevel = false; // terminado: la mejora del supercohete se conserva
     sfx.win();
@@ -1599,7 +1932,7 @@ function settle() {
         title: isLast ? '¡Todos los animales completados!' : endsTheme ? `¡${THEMES[t].name} completada!` : '¡Nivel completado!',
         text:
           `<span class="big-stars" aria-label="${stars} de 3 estrellas">${starText(stars)}</span>` +
-          `<strong>${state.shots}</strong> ${state.shots === 1 ? 'disparo' : 'disparos'} · <strong>${state.score}</strong> puntos` +
+          `<strong>${Math.max(0, shotsUsed())}</strong> ${shotsUsed() === 1 ? 'disparo' : 'disparos'} · <strong>${state.score}</strong> puntos` +
           `<br><span class="muted">3 estrellas con ${shotsForStars(3, budget)} disparos o menos</span>`,
         actions: [
           ...(isLast
@@ -1810,6 +2143,13 @@ function update(dt) {
 
   for (const e of state.effects) {
     e.t += dt;
+    // una estrella de mar llega al contador: el número se agranda y sube un «+3»
+    if (e.type === 'starfly' && !e.arrived && e.t >= e.life) {
+      e.arrived = true;
+      state.counterPulseAt = state.time;
+      state.effects.push({ type: 'countertext', text: `+${e.amount}`, t: 0, life: 1.1 });
+      sfx.bonus();
+    }
     // cada burbuja que explota suelta sus chispas al llegarle el turno
     if (e.type === 'pop' && e.t >= 0 && !e.burst) {
       e.burst = true;
@@ -2095,6 +2435,9 @@ const SCENES = {
   },
 };
 
+// las escenas de los animales nuevos están en src/zones/
+Object.assign(SCENES, ZONE_SCENES);
+
 const sceneCache = {};
 
 /** Escena fija de una temática, pintada una vez en un canvas aparte. */
@@ -2238,7 +2581,6 @@ function updateCameo(dt) {
   state.cameoIn -= dt;
   if (state.cameoIn <= 0) {
     state.cameo = makeCameo(W, H);
-    state.cameo.helloPlayed = false;
     state.cameoIn = randIn(CAMEO_EVERY);
   }
 }
@@ -2254,15 +2596,9 @@ function drawCameo(key) {
   const h = w * 0.75;
   const t = c.t;
   ctx.save();
-  ctx.globalAlpha = 0.55;
+  ctx.globalAlpha = 0.38; // discreto: se ve, pero no distrae de las perlas
   ctx.translate(pose.x, c.y + Math.sin(t * 1.6) * 8);
-  if (pose.waving) {
-    // saluda: se acerca un poco y se balancea
-    const wob = Math.sin(pose.waveK * Math.PI * 6) * 0.16;
-    ctx.rotate(wob);
-    const grow = 1 + 0.12 * Math.sin(pose.waveK * Math.PI);
-    ctx.scale(grow, grow);
-  } else if (facing === 'left' && c.dir > 0) {
+  if (facing === 'left' && c.dir > 0) {
     ctx.scale(-1, 1); // mira hacia donde nada
   } else if (facing === 'up') {
     ctx.rotate((c.dir > 0 ? 1 : -1) * (Math.PI / 2));
@@ -2274,52 +2610,6 @@ function drawCameo(key) {
   ctx.drawImage(img, -w / 2, -h / 2, w, h);
   ctx.restore();
 
-}
-
-/** Bocadillo «¡Hola!» del animal cuando saluda: va por delante de las perlas para que se lea. */
-function drawCameoHello() {
-  const c = state.cameo;
-  if (!c) return;
-  const pose = cameoPose(c);
-  const w = c.size;
-  const h = w * 0.75;
-  if (pose.waving) {
-    if (!c.helloPlayed) {
-      c.helloPlayed = true;
-      sfx.hello();
-    }
-    // bocadillo «¡Hola!» y burbujitas que suben
-    const a = Math.min(1, pose.waveK * 4, (1 - pose.waveK) * 4);
-    const bx = pose.x;
-    const by = c.y - h * 0.62;
-    ctx.save();
-    ctx.globalAlpha = 0.9 * a;
-    ctx.fillStyle = '#ffffff';
-    ctx.beginPath();
-    ctx.roundRect(bx - 34, by - 15, 68, 28, 14);
-    ctx.fill();
-    ctx.beginPath();
-    ctx.moveTo(bx - 6, by + 12);
-    ctx.lineTo(bx, by + 21);
-    ctx.lineTo(bx + 6, by + 12);
-    ctx.fill();
-    ctx.fillStyle = '#0b3a5e';
-    ctx.font = '800 16px "Baloo 2", system-ui, sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText('¡Hola!', bx, by);
-    ctx.textBaseline = 'alphabetic';
-    ctx.strokeStyle = '#d6faff';
-    ctx.lineWidth = 1.5;
-    for (let i = 0; i < 3; i++) {
-      const k = (pose.waveK * 2 + i / 3) % 1;
-      ctx.globalAlpha = 0.7 * (1 - k) * a;
-      ctx.beginPath();
-      ctx.arc(bx + w * 0.3 + Math.sin(k * 6 + i) * 4, c.y - k * 50, 3 + k * 3, 0, Math.PI * 2);
-      ctx.stroke();
-    }
-    ctx.restore();
-  }
 }
 
 function drawDeathLine() {
@@ -2610,7 +2900,8 @@ function drawMatchHighlight({ cells, pops }, colorIndex = state.current) {
     ctx.save();
     ctx.shadowColor = pops ? '#fff' : color.light;
     ctx.shadowBlur = (pops ? 16 : 9) * (0.5 + pulse);
-    drawBubble(ctx, p.x, p.y, colorIndex, 1 + (pops ? 0.08 : 0.04) * pulse);
+    // se dibuja la burbuja que hay (especial o bicolor incluida), no una perla lisa del color del disparo
+    drawBubble(ctx, p.x, p.y, state.grid.cells[r][c] ?? colorIndex, 1 + (pops ? 0.08 : 0.04) * pulse);
     ctx.restore();
     ctx.strokeStyle = pops ? `rgba(255,255,255,${0.55 + 0.45 * pulse})` : color.light;
     ctx.globalAlpha = pops ? 1 : 0.35 + 0.4 * pulse;
@@ -2940,15 +3231,27 @@ function drawShooter() {
   ctx.stroke();
 
   // disparos que quedan, en el centro del aro
-  const left = shotsLeft();
+  // (los de las estrellas de mar que aún vuelan hacia aquí no se cuentan todavía)
+  const left = shotsLeft() - bonusInFlight();
+  // al llegar una estrella de mar, el número se agranda, palpita y brilla en dorado
+  const pk = (state.time - (state.counterPulseAt ?? -9)) / 0.7;
+  const pulse = pk < 1 ? Math.sin(Math.PI * pk) * (1 + 0.5 * Math.sin(pk * Math.PI * 4)) : 0;
+  ctx.save();
+  ctx.translate(L.cx, L.cy + 2);
+  ctx.scale(1 + 0.55 * pulse, 1 + 0.55 * pulse);
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.font = `700 ${left >= 100 ? 20 : 24}px "Baloo 2", system-ui, sans-serif`;
   ctx.lineWidth = 4;
   ctx.strokeStyle = 'rgba(4,24,52,0.6)';
-  ctx.strokeText(String(left), L.cx, L.cy + 2);
-  ctx.fillStyle = left <= 5 ? '#ff6b85' : '#fff';
-  ctx.fillText(String(left), L.cx, L.cy + 2);
+  ctx.strokeText(String(left), 0, 0);
+  if (pulse > 0) {
+    ctx.shadowColor = 'rgba(255,210,80,1)';
+    ctx.shadowBlur = 16 * pulse;
+  }
+  ctx.fillStyle = pulse > 0.05 ? '#ffd75e' : left <= 5 ? '#ff6b85' : '#fff';
+  ctx.fillText(String(left), 0, 0);
+  ctx.restore();
   ctx.textBaseline = 'alphabetic';
 
   // cañón
@@ -2981,6 +3284,58 @@ function drawShooter() {
 }
 
 const easeOut = (t) => 1 - (1 - t) ** 3;
+
+/**
+ * Efectos de la capa fija de la pantalla: las estrellas de mar que vuelan al
+ * contador de disparos y el «+3» que sube desde él al llegar.
+ */
+function drawScreenEffects() {
+  const L = launcherLayout(SHOOTER, 1);
+  for (const e of state.effects) {
+    if (e.t < 0) continue;
+    if (e.type === 'starfly' && !e.arrived) {
+      // curva hacia arriba y luego baja hasta el centro del lanzador
+      const k = Math.min(1, e.t / e.life);
+      const ease = k * k * (3 - 2 * k);
+      const cx = (e.x0 + L.cx) / 2;
+      const cy = Math.min(e.y0, L.cy) - 120;
+      const x = (1 - ease) ** 2 * e.x0 + 2 * (1 - ease) * ease * cx + ease ** 2 * L.cx;
+      const y = (1 - ease) ** 2 * e.y0 + 2 * (1 - ease) * ease * cy + ease ** 2 * L.cy;
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.fillStyle = 'rgba(255,215,90,0.35)';
+      ctx.beginPath();
+      ctx.arc(x, y, R * 1.3, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+      drawStarfish(ctx, x, y, 1.1 - 0.3 * k);
+      ctx.save();
+      ctx.font = '800 20px "Baloo 2", system-ui, sans-serif';
+      ctx.textAlign = 'left';
+      ctx.lineWidth = 4;
+      ctx.strokeStyle = 'rgba(60,30,0,0.75)';
+      ctx.strokeText(`+${e.amount}`, x + R * 0.9, y - R * 0.6);
+      ctx.fillStyle = '#ffd75e';
+      ctx.fillText(`+${e.amount}`, x + R * 0.9, y - R * 0.6);
+      ctx.restore();
+    } else if (e.type === 'countertext') {
+      const k = e.t / e.life;
+      ctx.save();
+      ctx.globalAlpha = 1 - k * k;
+      ctx.font = `800 ${28 + 10 * (1 - k)}px "Baloo 2", system-ui, sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.lineWidth = 5;
+      ctx.strokeStyle = 'rgba(60,30,0,0.8)';
+      const y = L.cy - L.r - 10 - 70 * k;
+      ctx.strokeText(e.text, L.cx, y);
+      ctx.fillStyle = '#ffd75e';
+      ctx.shadowColor = 'rgba(255,210,80,0.9)';
+      ctx.shadowBlur = 12;
+      ctx.fillText(e.text, L.cx, y);
+      ctx.restore();
+    }
+  }
+}
 
 function drawEffects() {
   for (const e of state.effects) {
@@ -3026,6 +3381,21 @@ function drawEffects() {
       // se encoge un poco mientras cae
       const scale = e.vy > 0 ? Math.max(0.7, 1 - e.vy / 3000) : 1;
       drawBubble(ctx, e.x, e.y, e.color, scale);
+    } else if (e.type === 'zap') {
+      // rayo de la medusa: cruza su fila de lado a lado, en zigzag, y se apaga
+      if (e.t < 0) continue;
+      const k = e.t / e.life;
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      for (const [w, color] of [[10, `rgba(90,210,255,${0.35 * (1 - k)})`], [3, `rgba(230,250,255,${1 - k})`]]) {
+        ctx.strokeStyle = color;
+        ctx.lineWidth = w;
+        ctx.lineJoin = 'round';
+        ctx.beginPath();
+        e.points.forEach(([px, py], i) => (i ? ctx.lineTo(px, e.y + py * (1 - k * 0.5)) : ctx.moveTo(px, e.y + py)));
+        ctx.stroke();
+      }
+      ctx.restore();
     } else if (e.type === 'beam') {
       // rayo del ancla: sale de ella hacia donde apuntaba, hasta salir de la pantalla
       if (e.t < 0) continue;
@@ -3101,9 +3471,10 @@ function drawEffects() {
       ctx.fillRect(-e.w / 2, -e.h / 2, e.w, e.h);
       ctx.restore();
     } else if (e.type === 'text') {
+      if (e.t < 0) continue;
       const k = e.t / e.life;
       ctx.globalAlpha = 1 - k * k;
-      ctx.fillStyle = '#fff';
+      ctx.fillStyle = e.color ?? '#fff';
       ctx.strokeStyle = 'rgba(4,24,52,0.8)';
       ctx.lineWidth = 4;
       ctx.font = `700 ${e.big ? 30 : 20}px "Baloo 2", system-ui, sans-serif`;
@@ -3149,10 +3520,10 @@ function render() {
   }
 
   // Capa fija de la pantalla.
-  drawCameoHello();
   drawDeathLine();
   drawProgress();
   drawShooter();
+  drawScreenEffects();
   drawCancelHint();
   drawBanner();
   ctx.restore();

@@ -17,20 +17,13 @@ test('cameoPose: empieza y acaba fuera de la pantalla, cruzándola', () => {
   assert.ok(cameoPose(back, back.dur).x < 0);
 });
 
-test('cameoPose: a mitad de camino se para a saludar', () => {
+test('cameoPose: cruza nadando sin pararse ni saludar', () => {
   const c = makeCameo(378, 680, right);
-  const a = cameoPose(c, c.waveStart + 0.1);
-  const b = cameoPose(c, c.waveStart + c.waveLen - 0.1);
-  assert.equal(a.waving, true);
-  assert.equal(a.x, b.x, 'quieto mientras saluda');
-  assert.ok(b.waveK > a.waveK);
-  assert.ok(a.x > 0 && a.x < 378, 'saluda dentro de la pantalla');
-  assert.equal(cameoPose(c, c.waveStart - 0.1).waving, false);
-  assert.equal(cameoPose(c, c.waveStart + c.waveLen + 0.1).waving, false);
-});
-
-test('cameoPose: avanza sin saltos al acabar el saludo', () => {
-  const c = makeCameo(378, 680, right);
-  const end = c.waveStart + c.waveLen;
-  assert.ok(Math.abs(cameoPose(c, end - 0.001).x - cameoPose(c, end + 0.001).x) < 1);
+  let prev = cameoPose(c, 0).x;
+  for (let t = 0.5; t <= c.dur; t += 0.5) {
+    const pose = cameoPose(c, t);
+    assert.ok(pose.x > prev, `sigue avanzando en el segundo ${t}`);
+    assert.equal(pose.waving, undefined, 'ya no saluda');
+    prev = pose.x;
+  }
 });

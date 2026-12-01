@@ -1516,3 +1516,9 @@ canvas {
     animation: none;
   }
 }
+
+/* Tarjeta que presenta una burbuja especial nueva */
+.bubble-intro {
+  display: inline-block;
+  margin: 4px 0 8px;
+}

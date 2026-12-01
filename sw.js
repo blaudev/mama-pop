@@ -11,7 +11,7 @@
 // Si añades un archivo al juego, añádelo a ASSETS (el test test/pwa.test.js
 // avisa si falta alguno). Sube VERSION si quieres forzar a tirar las copias viejas.
 
-const VERSION = 'v2';
+const VERSION = 'v3';
 const CACHE = `mama-pop-${VERSION}`;
 
 const ASSETS = [
@@ -29,6 +29,10 @@ const ASSETS = [
   './src/levels.js',
   './src/logic.js',
   './src/maps.js',
+  './src/zones/helado.js',
+  './src/zones/kelp.js',
+  './src/zones/manglar.js',
+  './src/zones/volcan.js',
   './icons/apple-touch-icon.png',
   './icons/icon-192.png',
   './icons/icon-512.png',

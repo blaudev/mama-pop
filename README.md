@@ -56,6 +56,23 @@ normales de su color. El cohete, la mina y las anclas las rompen directamente, t
 Las bicolores y las de dos golpes salen del 3.º al 10.º nivel de cada temática, unas 3-6 de cada 100 perlas de
 cada tipo (más cuanto más difícil).
 
+**Estrella de mar (en el mapa):** una perla de su color con una estrella de mar encima. Explota con las de su color y,
+cuando sale del mapa (explotando o cayendo), devuelve 3 disparos. El límite de disparos ya cuenta con ellas: el bot
+también las aprovecha.
+
+**Erizo (en el mapa):** bola morada con pinchos. No tiene color y no explota con nada: hay que romper lo que lo
+sujeta para que caiga. El cohete, la mina, las anclas y las medusas sí lo rompen.
+
+**Camaleón (en el mapa):** perla con un aro arcoíris y una cola en espiral. Después de cada disparo pasa al
+siguiente color de los que quedan en el mapa, y explota con las del color que tenga en ese momento.
+
+**Medusa eléctrica (en el mapa):** perla con una medusa blanca que chispea. Explota con las de su color y su
+descarga rompe toda su fila de lado a lado (también si la rompen el cohete, la mina o un ancla; no si solo cae).
+
+Cada una se estrena en una zona (la estrella en los nuevos del mar tropical, el erizo en el manglar, el camaleón en
+el bosque de kelp y la medusa en los nuevos del mar abierto) y desde el mar helado salen todas mezcladas. La primera
+vez que una sale en un mapa, una tarjeta explica qué hace.
+
 **Mapas:** casi todas las perlas tienen pareja (como mucho un 22 % sueltas), para que siempre haya algo que
 romper; la dificultad viene de los disparos justos, con un margen sobre lo que necesita el bot del 20 % en los
 fáciles al 5 % en los difíciles. El largo cambia de un nivel a otro: unos cortos y otros bastante más largos.
@@ -91,16 +108,21 @@ sips -s format png tools/icon.svg --out icons/icon-512.png && sips -z 192 192 ic
 
 ## Temáticas
 
-Los niveles van en 5 temáticas de animales de 10 niveles cada una, cada vez más profundas y difíciles:
-Tortuga, Pulpo, Caballito de mar, Medusa y Ballena. Dentro de cada temática la dificultad sube del nivel 1 al
-10, y se juegan en orden: al terminar una temática se abre la siguiente. La pantalla de temáticas enseña el
-progreso de cada una y, al entrar, se ve el camino de sus 10 niveles. Las temáticas, sus nombres y colores están
-en `src/levels.js`; los dibujos de los animales, en `src/animals.js`.
+Los niveles van en 40 temáticas de animales de 10 niveles cada una, repartidas en 8 zonas de 5 animales, cada vez
+más profundas y difíciles: primeras aguas, mar tropical, manglar, bosque de kelp, mar abierto, mar helado, la fosa
+y volcán submarino. Dentro de cada temática la dificultad sube del nivel 1 al 10, y se juegan en orden: al terminar
+una temática se abre la siguiente (y una que ya tiene niveles ganados sigue abierta aunque se añadan animales antes).
+La pantalla de animales enseña el progreso de cada uno y, al entrar, se ve el camino de sus 10 niveles. El orden y las
+zonas están en `ZONES` de `src/levels.js`. Los 12 primeros animales (nombres en `src/levels.js`, dibujos en
+`src/animals.js`, fondos en `SCENES` de `src/game.js`) llevan todo eso de los 28 nuevos en `src/zones/`.
+
+El progreso se guarda por animal (`progress-v4`); el de antes (`progress-v3`, los 12 primeros seguidos) se pasa al
+nuevo formato al abrir el juego, así que no se pierde ninguna estrella.
 
 Cada temática tiene su propio fondo mientras se juega (arena y algas, arrecife, pradera de algas, mar abierto,
-gran profundidad con el barco hundido), más oscuro cuanto más profunda. Cada medio minuto, más o menos, el
-animal de la temática cruza el fondo nadando por detrás de las perlas y a mitad de camino se para a saludar
-(`src/cameo.js`).
+gran profundidad con el barco hundido), más oscuro cuanto más profunda. De vez en cuando (cada 40-70 s) el
+animal de la temática cruza el fondo nadando por detrás de las perlas, medio transparente y sin pararse ni hacer
+ruido (`src/cameo.js`).
 
 En cada temática los colores van subiendo: el nivel 1 tiene 2 colores, el 2 tiene 3, el 3 tiene 4, el 4 tiene 5
 y del 5 al 10 salen los 6 (`COLOR_PLAN` en `tools/generate-maps.js`). A partir del 5.º la dificultad sigue subiendo con
@@ -111,7 +133,8 @@ Pulpo conservan las formas hechas a mano de `src/levels.js`; el generador solo l
 que tocan:
 
 ```bash
-node tools/generate-maps.js
+node tools/generate-maps.js            # todas las temáticas
+node tools/generate-maps.js loro angel # solo esas; las demás se quedan como están
 ```
 
 El generador es determinista, comprueba las mismas reglas que los tests y fija el límite de disparos con el bot.
@@ -119,7 +142,9 @@ El generador es determinista, comprueba las mismas reglas que los tests y fija e
 ## Mapas
 
 Están en `src/maps.js` (y las formas del Pulpo, en `src/levels.js`). Cada fila es un texto de 10 letras (la primera fila es el techo):
-`r` rojo · `o` naranja · `y` amarillo · `g` verde · `b` azul · `p` morado · `v` ancla · `.` hueco.
+`r` rojo · `o` naranja · `y` amarillo · `g` verde · `b` azul · `p` morado · `v` ancla · `x` erizo · `.` hueco.
+Las estrellas de mar van con `1`-`6` (de roja a morada), los camaleones con `A C E F H I` (por el color con el que
+empiezan) y las medusas eléctricas con `J K L M N Q`.
 Las de dos golpes van con la letra de su color en mayúscula (`R O Y G B P`), y las bicolores, con una letra por
 pareja de colores (`BICOLOR_KEYS` en `src/levels.js`: `a` rojo-naranja, `c` rojo-amarillo… `t` azul-morado).
 La 2.ª, 4.ª, 6.ª… fila se dibujan desplazadas media burbuja a la derecha y tienen una bola menos
@@ -138,12 +163,13 @@ node tools/bot.js
 ```
 
 Para probar, abre `http://localhost:5173/?debug` y usa `bubblePop.startLevel(n)` en la consola
-del navegador para saltar a cualquier nivel (0 a 49; de 10 en 10 por temática), y `bubblePop.giveSpecial('rocket' | 'superRocket' | 'mine' | 'rainbow')` para sumar una bola especial.
+del navegador para saltar a cualquier nivel (0 a 399; de 10 en 10 por temática), y `bubblePop.giveSpecial('rocket' | 'superRocket' | 'mine' | 'rainbow')` para sumar una bola especial.
 
 ## Estructura
 
 - `src/logic.js` — reglas puras del tablero (rejilla hexagonal, grupos, caídas, trayectoria del disparo, cámara).
-- `src/levels.js` — los mapas, las estrellas y el progreso guardado.
+- `src/levels.js` — los mapas, las temáticas y zonas, las estrellas y el progreso guardado.
+- `src/zones/` — dibujos, fondos y nombres de nivel de los 28 animales nuevos.
 - `src/launcher.js` — geometría del lanzador giratorio (dónde va cada burbuja durante el giro).
 - `src/game.js` — dibujo en canvas, controles, sonido sintetizado, pantallas y puntuación.
 - `tools/bot.js` — bot que juega los mapas, para comprobarlos y ajustar el límite de disparos.
