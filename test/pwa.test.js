@@ -40,9 +40,9 @@ test('el manifiesto tiene lo que Chrome pide para instalar', () => {
 test('index.html enlaza el manifiesto, el icono de iOS y registra el service worker', () => {
   const html = read('index.html');
   assert.match(html, /<link rel="manifest" href="manifest\.webmanifest"/);
-  assert.match(html, /<link rel="apple-touch-icon" href="icons\/apple-touch-icon\.png"/);
+  assert.match(html, /<link rel="apple-touch-icon" href="icons\/mama-180\.png"/);
   assert.match(html, /serviceWorker\.register\('\.\/sw\.js', \{ updateViaCache: 'none' \}\)/);
-  assert.deepEqual(pngSize('icons/apple-touch-icon.png'), [180, 180]);
+  assert.deepEqual(pngSize('icons/mama-180.png'), [180, 180]);
 });
 
 test('el service worker guarda todos los archivos del juego para jugar sin conexión', () => {

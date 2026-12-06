@@ -524,6 +524,16 @@ export function bottomY(grid, R) {
 }
 
 /**
+ * ¿Han bajado las burbujas hasta el lanzador? `launcherTop` es, en la pantalla,
+ * la parte de arriba del lanzador; `cam`, los píxeles del mapa por encima de la
+ * pantalla. Sin línea de peligro, es la única forma de perder antes de
+ * quedarse sin disparos.
+ */
+export function reachesLauncher(grid, cam, R, launcherTop) {
+  return bottomY(grid, R) - cam > launcherTop;
+}
+
+/**
  * Cámara al empezar: el borde inferior del mapa queda a `frontY` de la parte
  * de arriba de la pantalla. La cámara siempre vale 0 o al menos un bloque,
  * para que al final no queden filas a medio esconder arriba.

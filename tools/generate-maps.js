@@ -389,6 +389,10 @@ export function generateMap(d, seed, nColors, { mask = null, anchors = d >= 0.1,
     // (nunca menos del 5 %, ni en los nuevos que pasan de 1)
     const margin = Math.max(1.05, 1.2 - 0.15 * d);
     const shots = Math.max(Math.ceil(median * margin), runs[0].shots);
+    // el mismo tope que test/levels.test.js: con la mediana de las 3 primeras
+    // partidas no pueden sobrar demasiados (pasa si la semilla 1 sale muy mala)
+    const median3 = runs.slice(0, 3).map((r) => r.shots).sort((a, b) => a - b)[1];
+    if (shots > Math.max(Math.ceil(median3 * 1.5), median3 + 10)) continue;
     return { map, maxGroup, shots, median };
   }
   throw new Error(`No sale un mapa válido con dificultad ${d}, ${nColors} colores y semilla ${seed}`);

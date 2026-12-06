@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { launcherLayout, launcherPositions, hitsLauncher, NEXT_SCALE, inCancelZone, readyToShoot, SHOT_COOLDOWN } from '../src/launcher.js';
+import { launcherLayout, launcherPositions, hitsLauncher, NEXT_SCALE, CURRENT_SCALE, inCancelZone, readyToShoot, SHOT_COOLDOWN } from '../src/launcher.js';
 
 const SHOOTER = { x: 200, y: 600 };
 const R = 18;
@@ -11,9 +11,17 @@ const onRing = (p) => close(Math.hypot(p.x - L.cx, p.y - L.cy), L.r);
 test('en reposo la burbuja actual está en el cañón y la siguiente abajo a la derecha', () => {
   const { current, next } = launcherPositions(L, 1);
   assert.ok(close(current.x, SHOOTER.x) && close(current.y, SHOOTER.y));
-  assert.equal(current.scale, 1);
+  assert.equal(current.scale, CURRENT_SCALE);
   assert.ok(next.x > L.cx && next.y > L.cy);
   assert.equal(next.scale, NEXT_SCALE);
+});
+
+test('la burbuja del cañón se ve más grande que las del tablero y la siguiente, más pequeña', () => {
+  assert.ok(CURRENT_SCALE > 1.1);
+  assert.ok(NEXT_SCALE < 1);
+  const start = launcherPositions(L, 0);
+  assert.equal(start.current.scale, NEXT_SCALE, 'al empezar el giro cada una tiene el tamaño de la otra');
+  assert.equal(start.next.scale, CURRENT_SCALE);
 });
 
 test('al empezar el giro cada burbuja está en el sitio de la otra', () => {

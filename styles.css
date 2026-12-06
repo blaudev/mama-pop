@@ -11,7 +11,7 @@
   --muted: #b8e6f4;
   --glow: rgba(150, 235, 255, 0.7);
   --font: "Baloo 2", ui-rounded, "SF Pro Rounded", system-ui, sans-serif;
-  /* Proporción del tablero: 378 × 680 */
+  /* Proporción del tablero con su pie de especiales: 378 × 680 */
   --stage-w: min(calc(100vw - 12px), calc((100dvh - 96px) * 378 / 680), 520px);
 }
 
@@ -226,7 +226,167 @@ canvas {
   border-radius: 22px;
   box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5), 0 0 0 2px rgba(201, 149, 60, 0.55);
   touch-action: none;
+  -webkit-touch-callout: none; /* iOS: sin menú ni vibración al mantener pulsado */
   cursor: crosshair;
+}
+
+/* el tablero deja abajo el pie de las especiales (BOARD.height = 590 de 680) */
+#board {
+  height: calc(590 / 680 * 100%);
+}
+
+/* ── Premio al ganar un cohete (src/prize.js) ──
+   Capa encima del tablero, por debajo de las pantallas; no recibe toques. */
+
+.prize-layer {
+  position: absolute;
+  inset: 0; /* sin z-index: va por encima de los botones y por debajo de las pantallas, por su orden en el HTML */
+  border-radius: 22px;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.prize-layer:empty {
+  display: none;
+}
+
+.prize-confetti {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.prize-dim {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle at 50% 42%, rgba(4, 24, 52, 0.25), rgba(2, 10, 28, 0.78));
+  opacity: 0;
+}
+
+.prize-rays {
+  position: absolute;
+  left: 50%;
+  top: 40%;
+  width: 160%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: repeating-conic-gradient(rgba(255, 214, 90, 0.55) 0 9deg, rgba(255, 214, 90, 0) 9deg 22.5deg);
+  -webkit-mask: radial-gradient(circle, #000 18%, transparent 62%);
+  mask: radial-gradient(circle, #000 18%, transparent 62%);
+  transform: translate(-50%, -50%) scale(0);
+}
+
+.prize-rays.sup {
+  background: repeating-conic-gradient(rgba(195, 156, 255, 0.6) 0 9deg, rgba(255, 214, 90, 0.5) 9deg 13deg, rgba(0, 0, 0, 0) 13deg 22.5deg);
+}
+
+.prize-item {
+  position: absolute;
+  left: 50%;
+  top: 40%;
+  width: 44%;
+  transform: translate(-50%, -50%) scale(0);
+  filter: drop-shadow(0 0 18px rgba(255, 220, 120, 0.9)) drop-shadow(0 8px 10px rgba(0, 0, 0, 0.45));
+}
+
+.prize-art {
+  position: relative;
+}
+
+.prize-art svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+/* corona del súper, encima de la cabeza */
+.prize-art .crown {
+  position: absolute;
+  left: 50%;
+  top: -4%;
+  width: 46%;
+  transform: translateX(-50%) rotate(-6deg);
+}
+
+.prize-title {
+  position: absolute;
+  left: 50%;
+  top: 59%;
+  transform: translate(-50%, 0) scale(0);
+  white-space: pre; /* los nombres largos van en dos líneas */
+  text-align: center;
+  font: 800 calc(var(--stage-w) * var(--fit, 0.13)) / 1 var(--font);
+  letter-spacing: 1px;
+  background: linear-gradient(180deg, #fffbe6 10%, #ffd27a 50%, #ff9d2e 90%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  -webkit-text-stroke: 2px #7a3d08;
+  filter: drop-shadow(0 4px 0 #3a1c04) drop-shadow(0 0 14px rgba(255, 190, 80, 0.8));
+  opacity: 0;
+}
+
+.prize-title.two {
+  top: 55%;
+}
+
+.prize-title.sup {
+  background: linear-gradient(180deg, #fff 10%, #e2c8ff 45%, #ffd27a 90%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-stroke-color: #3d1470;
+}
+
+.prize-sub {
+  position: absolute;
+  left: 6%;
+  right: 6%;
+  top: 68%;
+  text-align: center;
+  font: 700 calc(var(--stage-w) * 0.045) / 1.2 var(--font);
+  color: #d8f4ff;
+  text-shadow: 0 2px 0 rgba(0, 0, 0, 0.5);
+  opacity: 0;
+}
+
+.prize-spark {
+  position: absolute;
+  width: 8px;
+  height: 8px;
+  margin: -4px;
+  border-radius: 50%;
+  background: radial-gradient(#fff, #ffcf3a 50%, rgba(255, 140, 30, 0));
+  animation: prize-spark 0.6s ease-out forwards;
+}
+
+@keyframes prize-spark {
+  to {
+    transform: translateY(14px) scale(0.2);
+    opacity: 0;
+  }
+}
+
+.prize-plus {
+  position: absolute;
+  transform: translate(-50%, -100%);
+  font: 800 26px var(--font);
+  color: var(--gold);
+  -webkit-text-stroke: 1.5px #5a3208;
+  animation: prize-plus 1s ease-out forwards;
+}
+
+@keyframes prize-plus {
+  from {
+    transform: translate(-50%, -60%) scale(0.5);
+  }
+  30% {
+    transform: translate(-50%, -140%) scale(1.3);
+  }
+  to {
+    transform: translate(-50%, -220%) scale(1);
+    opacity: 0;
+  }
 }
 
 /* ── Pantallas (inicio, mapas, victoria, derrota) ── */
@@ -438,135 +598,206 @@ canvas {
   color: rgba(255, 255, 255, 0.3);
 }
 
-/* ── Bolas especiales: columna de iconos, sin texto, a la izquierda del lanzador ── */
-/* Va encima del canvas, centrada en (BOARD.specialsX, BOARD.specialsY) = (46, 590)
-   de un tablero de 378 × 680, por debajo de la línea; todo se mide en
-   proporción al tablero para que escale con él. */
+/* ── Bolas especiales: pie bajo el tablero, los tres iconos juntos y centrados ── */
+/* Ocupa los 90 px de abajo del conjunto de 378 × 680 (el tablero mide 590 de
+   alto: BOARD.height); todo se mide en proporción para que escale con él. */
 
 .specials {
   --icon: calc(var(--stage-w) * 0.115);
   position: absolute;
-  left: calc(46 / 378 * 100%);
-  top: calc(590 / 680 * 100%);
-  transform: translate(-50%, -50%);
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: calc(90 / 680 * 100%);
+  padding-bottom: calc(var(--icon) * 0.12); /* sitio para la carga del cohete, que asoma por debajo */
   display: flex;
-  flex-direction: column;
+  justify-content: center;
   align-items: center;
-  gap: calc(var(--icon) * 0.42); /* hueco para la carga del cohete, que asoma por debajo */
-  pointer-events: none; /* solo los botones reciben toques; el resto sigue siendo tablero */
+  gap: calc(var(--icon) * 0.62);
+  pointer-events: none; /* solo los botones reciben toques */
 }
 
 .specials .special {
   pointer-events: auto;
 }
 
+/* Estilo «caramelo»: cada especial con su color (cohete azul, mina roja,
+   arcoíris morado), aro blanco, brillo de caramelo arriba y dibujo grande con
+   contorno. Sin ninguna se ven en gris; con alguna guardada «respiran»;
+   cargada en el cañón, sube y brilla. */
 .special {
+  --hi: #9fe6ff;
+  --mid: #2fa8ec;
+  --lo: #0d5aa8;
+  --ring: #0a4a8a;
   position: relative;
   width: var(--icon, 52px);
   height: var(--icon, 52px);
   border: 0;
-  padding: calc(var(--icon, 52px) * 0.12) 0;
+  padding: 0;
   border-radius: 50%;
-  background: radial-gradient(circle at 40% 35%, #2a6f95, #0b3a5e);
-  box-shadow: 0 0 0 3px var(--brass), 0 0 0 5px var(--brass-dark), 0 4px 10px rgba(0, 0, 0, 0.4);
+  isolation: isolate; /* las capas de dentro (brillo, dibujo, número) no se salen del botón */
+  background: radial-gradient(circle at 50% 30%, var(--hi), var(--mid) 55%, var(--lo));
+  box-shadow: 0 0 0 3px #fff, 0 0 0 6px var(--ring), 0 4px 0 6px rgba(0, 0, 0, 0.25), 0 8px 14px rgba(0, 0, 0, 0.4);
   cursor: pointer;
-  transition: transform 0.12s ease, box-shadow 0.2s ease;
+  transition: transform 0.15s ease, box-shadow 0.2s ease;
+}
+
+.special.mine {
+  --hi: #ffb08a;
+  --mid: #ff5a3a;
+  --lo: #b01a10;
+  --ring: #7a0e08;
+}
+
+.special.rainbow {
+  --hi: #e8d4ff;
+  --mid: #a86bff;
+  --lo: #5a20b8;
+  --ring: #3d1470;
+}
+
+/* brillo de caramelo, por debajo del dibujo */
+.special::after {
+  content: '';
+  position: absolute;
+  left: 16%;
+  right: 16%;
+  top: 6%;
+  height: 36%;
+  border-radius: 50% 50% 45% 45%;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.65), rgba(255, 255, 255, 0));
+  pointer-events: none;
+  z-index: 1;
 }
 
 .special .icon {
+  position: absolute;
+  inset: 0;
   display: block;
   width: 100%;
   height: 100%;
+  z-index: 2;
 }
 
-/* Perla arcoíris: los colores giran dentro de una perla. Se centra con
-   `inset` sobre el botón (que es cuadrado) para que salga redonda, no achatada
-   por el relleno vertical del botón. */
-.special .rainbow {
-  position: absolute;
-  inset: 19%;
+/* El cohete es el animal de la zona: más grande que el disco, con contorno
+   blanco para que se lea sobre el caramelo, y corona cuando es súper */
+.special .hero {
+  inset: -2% -16% auto;
   width: auto;
   height: auto;
-  border-radius: 50%;
-  background: radial-gradient(circle at 34% 28%, #fff 0 8%, rgba(255, 255, 255, 0.6) 14%, rgba(255, 255, 255, 0) 32%),
-    conic-gradient(#c8102e, #ff7417, #fff23a, #4ee59f, #4fb8ff, #b88cff, #c8102e);
-  box-shadow: 0 0 10px rgba(255, 255, 255, 0.5);
+  filter: drop-shadow(0 0 1.5px #fff) drop-shadow(0 2px 1px rgba(0, 0, 0, 0.45));
 }
 
-.special:not(:disabled) .rainbow {
-  animation: special-tremble 0.16s linear infinite, special-hue 3s linear infinite;
+.special .hero svg {
+  display: block;
+  width: 100%;
+  height: auto;
 }
 
-.special:disabled .light {
+.special .hero .crown {
   display: none;
+  position: absolute;
+  left: 50%;
+  top: -6%;
+  width: 46%;
+  height: auto;
+  transform: translateX(-50%) rotate(-8deg);
 }
 
-.special:not(:disabled) .light {
-  animation: special-blink 1s ease-in-out infinite;
+.special.rocket.super .hero .crown {
+  display: block;
+}
+
+.special:not(:disabled) .hero > svg:first-child {
+  animation: special-swim 1.6s ease-in-out infinite;
+}
+
+.special .fuse {
+  transform-origin: 66px 22px;
+}
+
+.special .twinkle {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+/* Hay alguna: respira y su dibujo se anima */
+.special:not(:disabled) {
+  animation: special-breathe 1.4s ease-in-out infinite;
+}
+
+.special:not(:disabled) .fuse {
+  animation: special-fuse 0.25s steps(2) infinite;
+}
+
+.special:not(:disabled) .twinkle {
+  animation: special-twinkle 1.2s ease-in-out infinite;
+}
+
+.special:not(:disabled) .twinkle:nth-of-type(2) {
+  animation-delay: -0.4s;
+}
+
+.special:not(:disabled) .twinkle:nth-of-type(3) {
+  animation-delay: -0.8s;
 }
 
 .special:active:not(:disabled) {
   transform: scale(0.94);
 }
 
+/* Sin ninguna: gris y sin número (la carga del supercohete sigue en color) */
 .special:disabled {
+  --hi: #a9b6c2;
+  --mid: #6b7b8a;
+  --lo: #3d4a57;
+  --ring: #2c3640;
   cursor: not-allowed;
 }
 
-/* Sin ninguna: el dibujo en gris (la carga del supercohete sigue en color) */
 .special:disabled .icon {
-  filter: grayscale(0.85) brightness(0.7);
+  filter: grayscale(1) brightness(0.85) opacity(0.75);
 }
 
-.special:disabled .flame {
+.special:disabled .hero {
+  filter: grayscale(1) brightness(0.85) opacity(0.75);
+}
+
+.special:disabled .fuse {
   display: none;
 }
 
-/* Hay cohetes: tiembla un poco y la llamita parpadea, para invitar a usarlo */
-.special:not(:disabled) svg.icon {
-  animation: special-tremble 0.16s linear infinite;
-}
-
-/* Cargada: tiembla más */
-.special[aria-pressed='true'] .icon {
-  animation-duration: 0.09s;
-}
-
-.special:not(:disabled) .flame {
-  transform-origin: 20px 52px;
-  animation: special-flame 0.18s ease-in-out infinite alternate;
-}
-
-/* Cargado en el cañón */
+/* Cargada en el cañón: sube, aro dorado y brillo */
 .special[aria-pressed='true'] {
-  background: radial-gradient(circle at 40% 35%, #ffb35a, #a8440f);
-  box-shadow: 0 0 0 3px var(--gold), 0 0 0 5px var(--brass-dark), 0 0 22px rgba(255, 170, 70, 0.8);
+  box-shadow: 0 0 0 3px #fff, 0 0 0 6px var(--gold), 0 0 24px 7px rgba(255, 220, 120, 0.85), 0 10px 14px rgba(0, 0, 0, 0.4);
+  animation: special-armed 0.5s ease-in-out infinite alternate;
 }
 
 .special .count {
   position: absolute;
   right: -8px;
-  top: -6px;
+  top: -7px;
+  z-index: 3;
   min-width: 24px;
   height: 24px;
   padding: 0 6px;
   border-radius: 999px;
   display: grid;
   place-items: center;
-  background: var(--gold);
-  color: #3a2508;
+  background: #fff;
+  color: #c8102e;
   font: 800 15px/1 var(--font);
-  box-shadow: 0 0 0 2px var(--brass-dark);
+  box-shadow: 0 0 0 2.5px #c8102e, 0 2px 4px rgba(0, 0, 0, 0.4);
 }
 
-/* Sin ninguna: icono gris y sin número */
 .special:disabled .count {
   display: none;
 }
 
 /* ── Carga del supercohete, dentro del icono del cohete ──
    El fondo se llena de abajo arriba (--charge, de 0 a 1) y una etiqueta
-   abajo cuenta «7/10». Se ve aunque no queden cohetes. */
+   abajo cuenta «7/20». Se ve aunque no queden cohetes. */
 .special.rocket {
   overflow: visible;
 }
@@ -591,43 +822,33 @@ canvas {
   transition: height 0.35s cubic-bezier(0.3, 1.4, 0.5, 1);
 }
 
-.special.rocket .icon {
-  position: relative; /* por encima del relleno */
-}
-
 .special .charge {
   position: absolute;
   left: 50%;
-  bottom: -11px;
+  bottom: -12px;
+  z-index: 3;
   transform: translateX(-50%);
   padding: 1px 6px;
   border-radius: 999px;
-  background: #0b2a44;
-  color: #ffe27a;
+  background: #fff;
+  color: #0d5aa8;
   font: 800 12px/1.1 var(--font);
   white-space: nowrap;
-  box-shadow: 0 0 0 2px var(--brass-dark);
+  box-shadow: 0 0 0 2px #0d5aa8;
   pointer-events: none;
 }
 
-/* Hay supercohete: brilla en dorado y morado */
+/* Hay supercohete: morado y dorado, y el animal lleva corona */
 .special.rocket.super {
-  background: radial-gradient(circle at 40% 35%, #a865f0, #3d1470);
-  box-shadow: 0 0 0 3px var(--gold), 0 0 0 5px var(--brass-dark), 0 0 18px rgba(255, 214, 90, 0.9);
-  animation: special-super 1.2s ease-in-out infinite alternate;
+  --hi: #ffe9a6;
+  --mid: #b072ff;
+  --lo: #4a128a;
+  --ring: var(--gold);
 }
 
 .special.rocket.super .count {
-  background: linear-gradient(135deg, #ffe27a, #b072ff);
-}
-
-@keyframes special-super {
-  from {
-    box-shadow: 0 0 0 3px var(--gold), 0 0 0 5px var(--brass-dark), 0 0 10px rgba(255, 214, 90, 0.6);
-  }
-  to {
-    box-shadow: 0 0 0 3px var(--gold), 0 0 0 5px var(--brass-dark), 0 0 26px rgba(255, 214, 90, 1);
-  }
+  color: #6a38c9;
+  box-shadow: 0 0 0 2.5px #6a38c9, 0 2px 4px rgba(0, 0, 0, 0.4);
 }
 
 /* Al ganar uno: salto */
@@ -635,46 +856,38 @@ canvas {
   animation: special-gain 0.6s cubic-bezier(0.3, 1.6, 0.5, 1);
 }
 
-@keyframes special-tremble {
-  0%,
-  100% {
-    transform: translate(0, 0) rotate(0);
-  }
-  25% {
-    transform: translate(-0.8px, 0.4px) rotate(-2deg);
-  }
+@keyframes special-breathe {
   50% {
-    transform: translate(0.6px, -0.5px) rotate(1.5deg);
-  }
-  75% {
-    transform: translate(-0.4px, -0.3px) rotate(-1deg);
+    transform: scale(1.07);
+    filter: brightness(1.12);
   }
 }
 
-@keyframes special-hue {
-  to {
-    filter: hue-rotate(360deg);
-  }
-}
-
-@keyframes special-blink {
-  0%,
-  45%,
-  100% {
-    opacity: 0.3;
-  }
-  50%,
-  60% {
-    opacity: 1;
-  }
-}
-
-@keyframes special-flame {
+@keyframes special-armed {
   from {
-    transform: scaleY(0.7);
+    transform: translateY(-5px) scale(1.08);
   }
   to {
-    transform: scaleY(1.3);
+    transform: translateY(-8px) scale(1.12);
+  }
+}
+
+@keyframes special-swim {
+  50% {
+    transform: translateY(-4%) rotate(-5deg);
+  }
+}
+
+@keyframes special-fuse {
+  50% {
+    transform: rotate(45deg) scale(0.75);
+  }
+}
+
+@keyframes special-twinkle {
+  50% {
+    transform: scale(0.3);
+    opacity: 0.3;
   }
 }
 
@@ -683,7 +896,10 @@ canvas {
     transform: scale(1);
   }
   40% {
-    transform: scale(1.3) rotate(-8deg);
+    transform: scale(1.45) rotate(-8deg);
+  }
+  70% {
+    transform: scale(0.92);
   }
   100% {
     transform: scale(1);
@@ -691,12 +907,12 @@ canvas {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .special .flame,
-  .special .icon,
-  .special .light,
-  .special.rocket.super,
+  .special,
+  .special .hero > svg,
+  .special .fuse,
+  .special .twinkle,
   .special.gain {
-    animation: none;
+    animation: none !important;
   }
 }
 

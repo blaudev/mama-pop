@@ -1938,7 +1938,7 @@ export const GENERATED_MAPS = {
       'brrpyyprrb',
       'b.......b.',
     ] },
-    { shots: 29, maxGroup: 2, map: [
+    { shots: 30, maxGroup: 2, map: [
       'rrooppoorr',
       'bbrryrrbb.',
       '.ri....ir.',
@@ -1976,7 +1976,7 @@ export const GENERATED_MAPS = {
       '.rr....rr.',
       '.bb...bb..',
     ] },
-    { shots: 45, maxGroup: 2, map: [
+    { shots: 46, maxGroup: 2, map: [
       'yypboobpyy',
       'bbrbrbrbb.',
       'Yy.r..r.yY',
@@ -3335,7 +3335,7 @@ export const GENERATED_MAPS = {
       '.r.p.p.r..',
       '...p..p...',
     ] },
-    { shots: 32, maxGroup: 2, map: [
+    { shots: 41, maxGroup: 2, map: [
       'oorroorroo',
       'ppopgpopp.',
       '...o..o...',
@@ -4295,7 +4295,7 @@ export const GENERATED_MAPS = {
       '.g..yy..g.',
       'oo..y..oo.',
     ] },
-    { shots: 45, maxGroup: 2, map: [
+    { shots: 51, maxGroup: 2, map: [
       'ooyyppyyoo',
       'ggooyoogg.',
       '..pg..gp..',
@@ -5930,7 +5930,7 @@ export const GENERATED_MAPS = {
       '.pgg..ggp.',
       'p.b...b.p.',
     ] },
-    { shots: 10, maxGroup: 2, map: [
+    { shots: 18, maxGroup: 2, map: [
       'bbppbbppbb',
       'oyyopoyyo.',
       'i.o....o.i',
@@ -7628,7 +7628,7 @@ export const GENERATED_MAPS = {
       'by.r.r.yb.',
       'byr.oo.ryb',
     ] },
-    { shots: 41, maxGroup: 2, map: [
+    { shots: 45, maxGroup: 2, map: [
       'ppbbyybbpp',
       'yyprprpyy.',
       'r..RbbR..r',
@@ -8058,7 +8058,7 @@ export const GENERATED_MAPS = {
       'yybyggybyy',
       'r.b.y.b.r.',
     ] },
-    { shots: 33, maxGroup: 2, map: [
+    { shots: 38, maxGroup: 2, map: [
       'gorryyrrog',
       'gboogoobg.',
       'b.B....B.b',
@@ -8391,7 +8391,7 @@ export const GENERATED_MAPS = {
       '.bb.b.bb..',
       'gg.xbbx.gg',
     ] },
-    { shots: 12, maxGroup: 2, map: [
+    { shots: 14, maxGroup: 2, map: [
       'rrproorprr',
       'bprpbprpb.',
       '.b..aa..b.',
@@ -8508,7 +8508,7 @@ export const GENERATED_MAPS = {
       'dppbggbppd',
       '..c.y.c...',
     ] },
-    { shots: 31, maxGroup: 2, map: [
+    { shots: 36, maxGroup: 2, map: [
       'bbggrrggbb',
       'rppbpbppr.',
       '.rby..ybr.',
@@ -8698,7 +8698,7 @@ export const GENERATED_MAPS = {
       '..G...G...',
       'yjoBrrBojy',
     ] },
-    { shots: 98, maxGroup: 2, map: [
+    { shots: 106, maxGroup: 2, map: [
       'oyybyybyyo',
       'rprrgrrpr.',
       '.rpb..bpr.',
@@ -9474,7 +9474,7 @@ export const GENERATED_MAPS = {
       '.g.o.o.g..',
       'Og.o..o.gO',
     ] },
-    { shots: 67, maxGroup: 2, map: [
+    { shots: 76, maxGroup: 2, map: [
       'bbrpbbprbb',
       'orooyooro.',
       'bo.h..h.ob',
@@ -9786,7 +9786,7 @@ export const GENERATED_MAPS = {
       'rrgpvpgrr.',
       '.p......p.',
     ] },
-    { shots: 28, maxGroup: 2, map: [
+    { shots: 31, maxGroup: 2, map: [
       'obbgyygbbo',
       'oyogrgoyo.',
       '.yb....by.',
@@ -9828,7 +9828,7 @@ export const GENERATED_MAPS = {
       '.yyb..byy.',
       '..b...b...',
     ] },
-    { shots: 18, maxGroup: 2, map: [
+    { shots: 21, maxGroup: 2, map: [
       'rrpprrpprr',
       'ybbopobby.',
       '.yo....oy.',
@@ -10121,7 +10121,7 @@ export const GENERATED_MAPS = {
       '..Gr.rG...',
       '...r..r...',
     ] },
-    { shots: 54, maxGroup: 2, map: [
+    { shots: 56, maxGroup: 2, map: [
       'ggppbbppgg',
       'byggoggyb.',
       '.boo..oob.',
@@ -10766,7 +10766,7 @@ export const GENERATED_MAPS = {
       'o.pbpbp.o.',
       'o.r.xx.r.o',
     ] },
-    { shots: 51, maxGroup: 2, map: [
+    { shots: 57, maxGroup: 2, map: [
       'ggppggppgg',
       'pryypyyrp.',
       '.r.r..r.r.',
@@ -11295,7 +11295,7 @@ export const GENERATED_MAPS = {
       '.opp.ppo..',
       'bb......bb',
     ] },
-    { shots: 30, maxGroup: 2, map: [
+    { shots: 41, maxGroup: 2, map: [
       'ppbbggbbpp',
       'yyoobooyy.',
       'I.P.PP.P.I',
@@ -11341,7 +11341,7 @@ export const GENERATED_MAPS = {
       '.byyooyyb.',
       'b.b.y.b.b.',
     ] },
-    { shots: 41, maxGroup: 2, map: [
+    { shots: 50, maxGroup: 2, map: [
       'ogobggbogo',
       'ogobobogo.',
       '..y.gg.y..',
@@ -11856,7 +11856,7 @@ export const GENERATED_MAPS = {
       '.y.p..p.y.',
       '.y.p.p.y..',
     ] },
-    { shots: 56, maxGroup: 2, map: [
+    { shots: 59, maxGroup: 2, map: [
       'bggrpprggb',
       'byyrgryyb.',
       '.ppG..Gpp.',
@@ -12342,7 +12342,7 @@ export const GENERATED_MAPS = {
       '.gooNNoog.',
       '.y.r.r.y..',
     ] },
-    { shots: 58, maxGroup: 2, map: [
+    { shots: 59, maxGroup: 2, map: [
       'bbppbbppbb',
       'yggyryggy.',
       '.k.p..p.k.',
@@ -12421,7 +12421,7 @@ export const GENERATED_MAPS = {
       '...o.o....',
       '...b..b...',
     ] },
-    { shots: 34, maxGroup: 2, map: [
+    { shots: 44, maxGroup: 2, map: [
       'bbrrbbrrbb',
       'yyppgppyy.',
       '..eR..Re..',
@@ -13062,7 +13062,7 @@ export const GENERATED_MAPS = {
     ] },
   ],
   foca: [
-    { shots: 18, maxGroup: 3, map: [
+    { shots: 21, maxGroup: 3, map: [
       'rrrorrorrr',
       'oo.oro.oo.',
       '.r.o..o.r.',
@@ -14511,7 +14511,7 @@ export const GENERATED_MAPS = {
     ] },
   ],
   orca: [
-    { shots: 20, maxGroup: 3, map: [
+    { shots: 24, maxGroup: 3, map: [
       'pppbppbppp',
       'bb.bpb.bb.',
       '.b.b..b.b.',
@@ -14996,7 +14996,7 @@ export const GENERATED_MAPS = {
       '..p...p...',
       'oobp..pboo',
     ] },
-    { shots: 67, maxGroup: 2, map: [
+    { shots: 76, maxGroup: 2, map: [
       'rrpgppgprr',
       'poogbgoop.',
       'hr..pp..rh',
@@ -15808,7 +15808,7 @@ export const GENERATED_MAPS = {
       'oYyM..MyYo',
       '...g.g....',
     ] },
-    { shots: 86, maxGroup: 2, map: [
+    { shots: 97, maxGroup: 2, map: [
       'yygrggrgyy',
       'pprypyrpp.',
       '.goy..yog.',
@@ -15922,7 +15922,7 @@ export const GENERATED_MAPS = {
       '2.s.v.s.2.',
       'o.b.yy.b.o',
     ] },
-    { shots: 30, maxGroup: 2, map: [
+    { shots: 31, maxGroup: 2, map: [
       'bbyybbyybb',
       'oorgygroo.',
       '.R.rbbr.R.',
@@ -16344,7 +16344,7 @@ export const GENERATED_MAPS = {
       '...r.r....',
       '...R..R...',
     ] },
-    { shots: 17, maxGroup: 2, map: [
+    { shots: 24, maxGroup: 2, map: [
       'yoobrrbooy',
       'yrboyobry.',
       'b.roppor.b',
@@ -16873,7 +16873,7 @@ export const GENERATED_MAPS = {
       '.g3....3g.',
       '.dyo.oyd..',
     ] },
-    { shots: 26, maxGroup: 2, map: [
+    { shots: 29, maxGroup: 2, map: [
       'yyggyyggyy',
       'bbybgbybb.',
       'oy......yo',
@@ -17110,7 +17110,7 @@ export const GENERATED_MAPS = {
       '....v.....',
       '....pp....',
     ] },
-    { shots: 77, maxGroup: 2, map: [
+    { shots: 85, maxGroup: 2, map: [
       'rporggropr',
       'poroyorop.',
       'Be.p..p.eB',
@@ -17681,7 +17681,7 @@ export const GENERATED_MAPS = {
     ] },
   ],
   yeti: [
-    { shots: 27, maxGroup: 3, map: [
+    { shots: 33, maxGroup: 3, map: [
       'rrrprrprrr',
       'pp.prp.pp.',
       'p.r....r.p',
@@ -17846,7 +17846,7 @@ export const GENERATED_MAPS = {
       '...g..g...',
       '...RgR....',
     ] },
-    { shots: 11, maxGroup: 2, map: [
+    { shots: 19, maxGroup: 2, map: [
       'ooyyrryyoo',
       'rrppgpprr.',
       '4g..oo..g4',
@@ -17936,7 +17936,7 @@ export const GENERATED_MAPS = {
       'y.......y.',
       'y........y',
     ] },
-    { shots: 67, maxGroup: 2, map: [
+    { shots: 77, maxGroup: 2, map: [
       'rrooppoorr',
       'pprrbrrpp.',
       '.yy.oo.yy.',
@@ -18599,7 +18599,7 @@ export const GENERATED_MAPS = {
       'oo......oo',
       'rrC...Crr.',
     ] },
-    { shots: 51, maxGroup: 2, map: [
+    { shots: 60, maxGroup: 2, map: [
       'byooyyooyb',
       'bprgpgrpb.',
       '.pgr..rgp.',
@@ -19031,7 +19031,7 @@ export const GENERATED_MAPS = {
       'gy..v..yg.',
       '.yB.yy.By.',
     ] },
-    { shots: 54, maxGroup: 2, map: [
+    { shots: 63, maxGroup: 2, map: [
       'grgbyybgrg',
       'orgbpbgro.',
       'ogo.gg.ogo',
@@ -19201,7 +19201,7 @@ export const GENERATED_MAPS = {
     ] },
   ],
   dragon: [
-    { shots: 19, maxGroup: 3, map: [
+    { shots: 16, maxGroup: 3, map: [
       'bgbbggbbgb',
       'ggb.g.bgg.',
       'bx.g..g.xb',
@@ -19248,40 +19248,67 @@ export const GENERATED_MAPS = {
       'b..g.g..b.',
       'gg.g..g.gg',
     ] },
-    { shots: 25, maxGroup: 3, map: [
-      'rrroyyorrr',
-      'yooryrooy.',
-      '.yryooyry.',
-      'ryoxyxoyr.',
-      'rroroororr',
-      'oyAyvyAyo.',
-      '.ryorroyr.',
-      'r.yo.oy.r.',
-      'yyo....oyy',
-      '.yorrroy..',
-      'rrroyyorrr',
-      'ooy...yoo.',
-      '..y....y..',
-      'oy.r.r.yo.',
-      '.ooyooyoo.',
-      '..yrvry...',
-      '..yoyyoy..',
-      '..rryrr...',
-      '...y..y...',
-      '...y.y....',
-      '....oo....',
-      'oo.yoy.oo.',
-      '..1y..y1..',
-      '.yryoyry..',
-      '..yroory..',
-      '..oyvyo...',
-      'yyyorroyyy',
-      'rr.o.o.rr.',
-      '..oJ..Jo..',
-      'rro...orr.',
-      'ryyo..oyyr',
+    { shots: 67, maxGroup: 3, map: [
+      'ggogoogogg',
+      'googogoog.',
+      'o........o',
+      'ogyygyygo.',
+      'oyg....gyo',
+      'yg.yvy.gy.',
+      'g.yy..yy.g',
+      'gogg.ggog.',
+      'gy.gyyg.yg',
+      '.yooyooy..',
+      'y.gg..gg.y',
+      'ygyyoyygy.',
+      'oyogxxgoyo',
+      'ogg3y3ggo.',
+      'o.Ko..oK.o',
+      'ygog.gogy.',
+      'gg.goog.gg',
+      'oooyyyooo.',
+      'g.y....y.g',
+      'ggyyoyygg.',
+      'yyogoogoyy',
+      '.oggyggo..',
+      'o.oy..yo.o',
+      'g.yygyy.g.',
+      'g...gg...g',
+      'gyyyvyyyg.',
+      'y.go..og.y',
+      'yyggyggyy.',
+      'ogooyyoogo',
+      'ggyogoygg.',
+      'o.yg..gy.o',
+      'oyoCgCoyo.',
+      'go.oyyo.og',
+      'ggygygygg.',
+      'y.y....y.y',
+      'oo.ovo.oo.',
+      'oyyoggoyyo',
+      'ggyoyoygg.',
+      'g.ogyygo.g',
+      'yoggoggoy.',
+      'yg.oyyo.gy',
+      'gyooyooyg.',
+      'g.gg..gg.g',
+      'ogoyyyogo.',
+      'oyooggooyo',
+      'oyy...yyo.',
+      'ygog..gogy',
+      'ygogygogy.',
+      '.g.oyyo.g.',
+      'yyyg.gyyy.',
+      'oggo..oggo',
+      'goygygyog.',
+      'yoogoogooy',
+      'ygyyoyygy.',
+      '..gy..yg..',
+      'gooovooog.',
+      'gg.gyyg.gg',
+      'yyg.g.gyy.',
     ] },
-    { shots: 61, maxGroup: 2, map: [
+    { shots: 62, maxGroup: 2, map: [
       'ggogoogogg',
       'rogprpgor.',
       '.RP1OO1PR.',
@@ -19325,7 +19352,7 @@ export const GENERATED_MAPS = {
       'ooggooggoo',
       '.prrgrrp..',
     ] },
-    { shots: 75, maxGroup: 2, map: [
+    { shots: 79, maxGroup: 2, map: [
       'oyyrbbryyo',
       'oggrgrggo.',
       'By..mm..yB',
@@ -19383,7 +19410,42 @@ export const GENERATED_MAPS = {
       'rrbboobbrr',
       '.g.rvr.g..',
     ] },
-    { shots: 52, maxGroup: 2, map: [
+    { shots: 31, maxGroup: 2, map: [
+      'bbgrggrgbb',
+      'roroyoror.',
+      '.Opp..ppO.',
+      'G4.R.R.4G.',
+      'p.b1pp1b.p',
+      '.yEa.aEy..',
+      '.bgo..ogb.',
+      '..gP.Pg...',
+      'qgoxddxogq',
+      '..C.y.C...',
+      '.YyrggryY.',
+      '.Bg...gB..',
+      'ogbMQQMbgo',
+      'o.kr.rk.o.',
+      '.bbp..pbb.',
+      '..r.v.r...',
+      'ggrnggnrgg',
+      '..y.y.y...',
+      '.ilp..pli.',
+      '..pb.bp...',
+      'pp.b..b.pp',
+      '.bg...gb..',
+      '.gbg..gbg.',
+      'p.......p.',
+      'xgrroorrgx',
+      '..y...y...',
+      '...y..y...',
+      'yy.p.p.yy.',
+      'bb.prrp.bb',
+      '.p.b.b.p..',
+      '.gpb..bpg.',
+      '..y...y...',
+      '...yBBy...',
+    ] },
+    { shots: 45, maxGroup: 2, map: [
       'bppboobppb',
       'ggrrgrrgg.',
       'b..oppo..b',
@@ -19442,42 +19504,7 @@ export const GENERATED_MAPS = {
       'g.......g.',
       'g........g',
     ] },
-    { shots: 29, maxGroup: 2, map: [
-      'bbgrggrgbb',
-      'roroyoror.',
-      '.Opp..ppO.',
-      'G4.R.R.4G.',
-      'p.b1pp1b.p',
-      '.yEa.aEy..',
-      '.bgo..ogb.',
-      '..gP.Pg...',
-      'qgoxddxogq',
-      '..C.y.C...',
-      '.YyrggryY.',
-      '.Bg...gB..',
-      'ogbMQQMbgo',
-      'o.kr.rk.o.',
-      '.bbp..pbb.',
-      '..r.v.r...',
-      'ggrnggnrgg',
-      '..y.y.y...',
-      '.ilp..pli.',
-      '..pb.bp...',
-      'pp.b..b.pp',
-      '.bg...gb..',
-      '.gbg..gbg.',
-      'p.......p.',
-      'xgrroorrgx',
-      '..y...y...',
-      '...y..y...',
-      'yy.p.p.yy.',
-      'bb.prrp.bb',
-      '.p.b.b.p..',
-      '.gpb..bpg.',
-      '..y...y...',
-      '...yBBy...',
-    ] },
-    { shots: 52, maxGroup: 2, map: [
+    { shots: 56, maxGroup: 2, map: [
       'bbogrrgobb',
       'gogbobgog.',
       '..mp..pm..',
@@ -19536,7 +19563,7 @@ export const GENERATED_MAPS = {
       'g.......g.',
       'bb......bb',
     ] },
-    { shots: 80, maxGroup: 2, map: [
+    { shots: 78, maxGroup: 2, map: [
       'ygyboobygy',
       'gbybrbybg.',
       'yyg....gyy',

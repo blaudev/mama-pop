@@ -5,10 +5,11 @@
 // burbujas avanzan un pelín, insinuando el giro. Sin DOM: se prueba con
 // `node --test`.
 
-export const RING_R = 32;
+export const RING_R = 38;
 export const HOVER_GROW = 4; // px que crece el aro con el hover
 const HOVER_NUDGE = 0.22; // rad que avanzan las burbujas con el hover (~13°)
-export const NEXT_SCALE = 0.78; // la siguiente se ve un poco más pequeña
+export const CURRENT_SCALE = 1.18; // la del cañón se ve algo más grande que las del tablero
+export const NEXT_SCALE = 0.82; // y la siguiente, algo más pequeña
 const TOP = -Math.PI / 2; // sitio de la burbuja actual
 const NEXT = 0.3; // sitio de la siguiente: a la derecha, un poco por debajo de la horizontal
 
@@ -41,8 +42,8 @@ export function launcherPositions(L, k = 1, hover = 0) {
   L = ringFor(L, hover);
   const mix = Math.min(1, Math.max(0, e));
   return {
-    current: { ...onRing(L, curAngle), scale: NEXT_SCALE + (1 - NEXT_SCALE) * mix },
-    next: { ...onRing(L, nextAngle), scale: 1 - (1 - NEXT_SCALE) * mix },
+    current: { ...onRing(L, curAngle), scale: NEXT_SCALE + (CURRENT_SCALE - NEXT_SCALE) * mix },
+    next: { ...onRing(L, nextAngle), scale: CURRENT_SCALE - (CURRENT_SCALE - NEXT_SCALE) * mix },
   };
 }
 
@@ -51,7 +52,7 @@ export function hitsLauncher(L, p, R) {
   const { current, next } = launcherPositions(L, 1);
   return (
     Math.hypot(p.x - L.cx, p.y - L.cy) < L.r + 6 ||
-    Math.hypot(p.x - current.x, p.y - current.y) < R + 10 ||
+    Math.hypot(p.x - current.x, p.y - current.y) < R * CURRENT_SCALE + 10 ||
     Math.hypot(p.x - next.x, p.y - next.y) < R * NEXT_SCALE + 12
   );
 }
