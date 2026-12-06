@@ -13,7 +13,12 @@ Abre http://localhost:5173. (Hace falta un servidor porque el juego usa módulos
 **Controles:** ratón para apuntar y clic para disparar · con el dedo, arrastra (o mantén pulsado un momento) y
 suelta para disparar; un toque rápido solo apunta, para que no se escapen disparos al rozar la pantalla · tocar cualquiera de las dos burbujas del
 lanzador las hace girar y se intercambian · teclado: ← → apuntar,
-Espacio disparar, C cambiar, R / M / A cargar cohete, mina o perla arcoíris.
+Espacio disparar, C cambiar, R / M / A cargar cohete (el animal), mina o perla arcoíris.
+
+**Mira:** al apuntar sale del cañón un láser del color de la burbuja que vas a lanzar, que rebota en las paredes y
+se apaga al llegar a donde se quedará; ahí se ve la burbuja medio transparente con un aro de luz. El aro del
+lanzador y la punta del cañón brillan del mismo color. El lanzador va cerca de las bolas, y las bolas especiales,
+en un pie bajo el tablero.
 Para **anular un tiro** mientras apuntas, vuelve con el dedo al lanzador y suelta ahí. Si hay **dos dedos**
 en la pantalla a la vez, ese gesto no dispara. Entre que se pega una bola y el siguiente disparo hay una
 pausa corta (0,35 s) para evitar dobles toques. Cuando caen bolas, el mapa espera a que salgan de la
@@ -32,10 +37,15 @@ unas 3 burbujas de ancho en todo lo que se ve; lo que se queda colgando cae. No 
 en cono con degradado sale del cañón y se abre hasta el ancho de la franja antes de la primera burbuja que toca;
 las que va a romper se tiñen de naranja.
 
+El cohete no se dibuja como un cohete: es el animal de la zona en la que juegas (la tortuga, el pulpo…). Va en su
+botón, espera en el cañón dando saltitos, mirando hacia donde apuntas, y sale disparado con una estela de burbujas. Al
+ganarlo se celebra en grande: el animal salta en medio del tablero con rayos dorados, cae su nombre («¡TORTUGA!»)
+con confeti y vuela a su botón. Mientras se celebra no se puede disparar.
+
 **Supercohete:** el icono del cohete se va llenando de dorado con cada perla normal que explota algo, y cuenta
 abajo «7/20». Si a medio llenar una perla no explota nada, la carga vuelve a 0. Al llegar a 20 consigues el
 supercohete (y un cohete para estrenarlo): es una mejora, no un premio de un solo uso. Desde entonces cada cohete
-que lances sale como supercohete (morado y dorado), que abre una franja el doble de ancha, unas 5 burbujas, y la
+que lances sale como supercohete (el animal con corona y brillo dorado, «¡SÚPER TORTUGA!»), que abre una franja el doble de ancha, unas 5 burbujas, y la
 mejora no se gasta al lanzarlo. La carga se queda en 20/20 sin moverse. Solo se pierde si no terminas el nivel:
 si lo pierdes o sales a medias por el botón de mapas. Al terminarlo se conserva y pasa al siguiente.
 
@@ -83,15 +93,16 @@ rompe todo lo que haya a 2 casillas, sea del color que sea, con una bola de fueg
 **Perla arcoíris:** se gana cuando caen 10 o más a la vez. Toma el color del grupo más grande que toque y lo
 explota si llega a 3. Tecla A.
 
-Las tres se guardan en la fila de iconos bajo el lanzador, pasan de un mapa a otro, se cargan cuando quieras (solo
+Las tres se guardan en el pie de debajo del tablero, pasan de un mapa a otro, se cargan cuando quieras (solo
 una a la vez) y no gastan disparos. Solo las perlas normales dan premios. Se guardan como mucho 5 de cada una
 (los inventarios guardados con más se recortan a 5 al abrir el juego).
 
 **Reglas:** junta 3 o más del mismo color para explotarlas; lo que se queda colgando cae y puntúa
 doble. Los mapas son más altos que la pantalla: al empezar se recorren de arriba abajo y, a medida
 que los rompes, bajan en bloques de 3 filas para enseñar lo que hay arriba (la barra de profundidad de la
-derecha marca cuánto falta). Cada mapa tiene un límite de disparos; si se acaban o una burbuja
-cruza la línea discontinua, pierdes. Vacía el mapa para completarlo: si te sobra al menos el 30 % de
+derecha marca cuánto falta). Cada mapa tiene un límite de disparos; si se acaban, pierdes. No hay línea de
+peligro: solo si las burbujas llegaran a bajar hasta el lanzador (hay que pegar muchas seguidas hacia abajo) se
+pierde también, porque ya no queda sitio para jugar. Vacía el mapa para completarlo: si te sobra al menos el 30 % de
 los disparos, 3 estrellas; el 10 %, 2; si no, 1. El progreso se guarda en el navegador.
 
 ## Dedicatoria
@@ -103,8 +114,12 @@ juega», a las instrucciones. Los dibujos y la frase están en `src/dedication.j
 El icono de la app es la cara de mamá. Su dibujo está en `tools/icon.svg`; para volver a sacar los PNG (en macOS):
 
 ```bash
-sips -s format png tools/icon.svg --out icons/icon-512.png && sips -z 192 192 icons/icon-512.png --out icons/icon-192.png && sips -z 180 180 icons/icon-512.png --out icons/apple-touch-icon.png
+sips -s format png tools/icon.svg --out icons/mama-512.png && sips -z 192 192 icons/mama-512.png --out icons/mama-192.png && sips -z 180 180 icons/mama-512.png --out icons/mama-180.png
 ```
+
+Si cambias el dibujo, cambia también el nombre de los PNG (y sus enlaces en `manifest.webmanifest`, `index.html` y
+`sw.js`): Android solo vuelve a pedir el icono de la app instalada si cambia su dirección. En iPhone el icono no se
+actualiza nunca: hay que borrar la app de la pantalla de inicio y volver a añadirla.
 
 ## Temáticas
 
@@ -120,9 +135,7 @@ El progreso se guarda por animal (`progress-v4`); el de antes (`progress-v3`, lo
 nuevo formato al abrir el juego, así que no se pierde ninguna estrella.
 
 Cada temática tiene su propio fondo mientras se juega (arena y algas, arrecife, pradera de algas, mar abierto,
-gran profundidad con el barco hundido), más oscuro cuanto más profunda. De vez en cuando (cada 40-70 s) el
-animal de la temática cruza el fondo nadando por detrás de las perlas, medio transparente y sin pararse ni hacer
-ruido (`src/cameo.js`).
+gran profundidad con el barco hundido), más oscuro cuanto más profunda.
 
 En cada temática los colores van subiendo: el nivel 1 tiene 2 colores, el 2 tiene 3, el 3 tiene 4, el 4 tiene 5
 y del 5 al 10 salen los 6 (`COLOR_PLAN` en `tools/generate-maps.js`). A partir del 5.º la dificultad sigue subiendo con

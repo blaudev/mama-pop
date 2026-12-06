@@ -20,19 +20,21 @@ export const BOARD = {
   cols: 10,
   R: 18, // radio de una burbuja
   width: 10 * 36 + 18, // 378
-  height: 680,
-  shooterY: 586, // punto más alto del lanzador; el aro queda debajo
-  deathY: 500, // si una burbuja baja de aquí (en pantalla), se pierde
+  // Alto del tablero. Debajo, fuera del canvas, va el pie con las bolas
+  // especiales (90 px más; styles.css: .stage y .specials): entre los dos
+  // miden 378 × 680, como las pantallas.
+  height: 590,
+  shooterY: 498, // punto más alto del lanzador; el aro queda debajo
   frontY: 330, // a esta altura queda el borde inferior del mapa tras cada bajada
-  // Las bolas especiales van en una columna a la izquierda del lanzador,
-  // centrada aquí (lo usa styles.css: .specials).
-  specialsX: 46,
-  specialsY: 590,
   blockRows: 3, // el mapa baja de 3 en 3 filas
   extraRows: 12, // filas libres bajo el mapa donde pueden acabar los disparos
   minAngle: 0.13,
 };
 BOARD.shooterX = BOARD.width / 2;
+// No hay línea de peligro: solo se pierde por quedarse sin disparos. Pero si las
+// burbujas llegan a bajar hasta el lanzador (casi imposible: hay que pegar
+// muchas seguidas hacia abajo), no queda sitio para jugar y también se pierde.
+BOARD.launcherTop = BOARD.shooterY - BOARD.R;
 BOARD.blockPx = BOARD.blockRows * BOARD.R * Math.sqrt(3);
 
 export const COLOR_KEYS = 'roygbp';

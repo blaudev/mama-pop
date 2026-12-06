@@ -20,7 +20,6 @@ const ASSETS = [
   './styles.css',
   './manifest.webmanifest',
   './src/animals.js',
-  './src/cameo.js',
   './src/dedication.js',
   './src/dive.js',
   './src/game.js',
@@ -29,13 +28,14 @@ const ASSETS = [
   './src/levels.js',
   './src/logic.js',
   './src/maps.js',
+  './src/prize.js',
   './src/zones/helado.js',
   './src/zones/kelp.js',
   './src/zones/manglar.js',
   './src/zones/volcan.js',
-  './icons/apple-touch-icon.png',
-  './icons/icon-192.png',
-  './icons/icon-512.png',
+  './icons/mama-180.png',
+  './icons/mama-192.png',
+  './icons/mama-512.png',
 ];
 
 self.addEventListener('install', (event) => {

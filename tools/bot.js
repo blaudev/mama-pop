@@ -14,7 +14,7 @@ import {
   isEmpty,
   neighbors,
   lowestOccupiedRow,
-  bottomY,
+  reachesLauncher,
   initialCamera,
   nextCamera,
   colorsToAvoid,
@@ -94,7 +94,7 @@ export function playLevel(level, { seed = 1, angles = 80, maxShots = 2000 } = {}
     peak = Math.max(peak, shots - bonus);
     bonus += res.bonus ?? 0;
     if (isEmpty(grid)) break;
-    if (bottomY(grid, R) - cam > BOARD.deathY) return { won: false, shots: peak, reason: 'línea' };
+    if (reachesLauncher(grid, cam, R, BOARD.launcherTop)) return { won: false, shots: peak, reason: 'lanzador' };
     cam = nextCamera(cam, grid, R, BOARD.frontY, BOARD.blockPx);
     const cs = colorsInView(grid, visibleRows(cam, BOARD.height, R));
     const fired = current;

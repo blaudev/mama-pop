@@ -10,7 +10,7 @@ import {
   colorsToAvoid,
   chooseColor,
   reachableColors,
-  bottomY,
+  reachesLauncher,
   initialCamera,
   nextCamera,
   ROCKET,
@@ -57,13 +57,13 @@ import {
   chameleonValue,
   jellyValue,
 } from './logic.js';
-import { launcherLayout, launcherPositions, hitsLauncher, inCancelZone, readyToShoot } from './launcher.js';
+import { launcherLayout, launcherPositions, hitsLauncher, inCancelZone, readyToShoot, CURRENT_SCALE } from './launcher.js';
 import { BOARD, LEVELS, THEMES, LEVELS_PER_THEME, themeOf, themeProgress, isDevHost, parseMap, starsFor, shotsForStars, loadProgress, serializeProgress, recordWin, ZONE_ART, ZONE_SCENES } from './levels.js';
 import { THEME_ART, animalSvg } from './animals.js';
 import { startDiveSea, divePos, divePath, mix } from './dive.js';
 import { DEDICATION, MOM_SVG, CLOUD_SVG, HANDSOME_SVG, WINE_SVG } from './dedication.js';
 import { isDeliberateShot } from './input.js';
-import { CAMEO_EVERY, CAMEO_FIRST, makeCameo, cameoPose } from './cameo.js';
+import { celebrate, animalArt, artTop, prizeTitle, CROWN_SVG } from './prize.js';
 
 // los dibujos de los animales nuevos están en src/zones/
 Object.assign(THEME_ART, ZONE_ART);
@@ -72,7 +72,7 @@ Object.assign(THEME_ART, ZONE_ART);
 // Todo lo del mapa se calcula en coordenadas del mapa; `state.cam` dice
 // cuántos píxeles del mapa quedan por encima de la pantalla.
 
-const { R, width: W, height: H, deathY: DEATH_Y, frontY: FRONT_Y, blockPx: BLOCK_PX } = BOARD;
+const { R, width: W, height: H, launcherTop: LAUNCHER_TOP, frontY: FRONT_Y, blockPx: BLOCK_PX } = BOARD;
 const SHOOTER = { x: BOARD.shooterX, y: BOARD.shooterY };
 const LAUNCHER = launcherLayout(SHOOTER);
 const SWAP_TIME = 0.26; // s que dura el giro
@@ -89,15 +89,16 @@ const progressOf = (t) => themeProgress(state.progress, t, { allOpen: DEV });
 const SCROLL_DELAY = 1; // s entre que empiezan a caer las bolas y el mapa baja
 const CAM_SPEED = 420; // px/s al bajar el mapa un bloque
 const INTRO_HOLD = 1.2; // s mostrando la parte de arriba antes de bajar
-const BUBBLE_GAP = 1; // px que se recorta cada burbuja al dibujarla: 2 px de hueco entre vecinas
+const BUBBLE_GAP = 0; // px que se recorta cada burbuja al dibujarla (0: las vecinas se tocan)
 
+// `glow`: el color, más vivo, del haz de la mira y del aro del lanzador
 const COLORS = [
-  { base: '#c8102e', light: '#ff6b7d', dark: '#5e0012' }, // rojo granate: más oscuro para no confundirse con el naranja
-  { base: '#ff7417', light: '#ffc49a', dark: '#a83c00' }, // naranja intenso
-  { base: '#fff23a', light: '#fffbc4', dark: '#b3a600' }, // amarillo limón
-  { base: '#4ee59f', light: '#c4ffe3', dark: '#0e9a5c' }, // verde
-  { base: '#4fb8ff', light: '#c7e9ff', dark: '#1468b8' }, // azul
-  { base: '#b88cff', light: '#e7dbff', dark: '#6a38c9' }, // morado
+  { base: '#c8102e', light: '#ff6b7d', dark: '#5e0012', glow: '#ff2238' }, // rojo granate: más oscuro para no confundirse con el naranja
+  { base: '#ff7417', light: '#ffc49a', dark: '#a83c00', glow: '#ff8a2e' }, // naranja intenso
+  { base: '#fff23a', light: '#fffbc4', dark: '#b3a600', glow: '#fff04a' }, // amarillo limón
+  { base: '#4ee59f', light: '#c4ffe3', dark: '#0e9a5c', glow: '#4effa8' }, // verde
+  { base: '#4fb8ff', light: '#c7e9ff', dark: '#1468b8', glow: '#4fc0ff' }, // azul
+  { base: '#b88cff', light: '#e7dbff', dark: '#6a38c9', glow: '#c39cff' }, // morado
 ];
 
 // ── Almacenamiento (puede fallar en modo privado) ────────────────────────
@@ -122,11 +123,20 @@ const store = {
 
 // ── Sonido (sintetizado, sin archivos) ───────────────────────────────────
 // Todo suena en una escala pentatónica (do mayor), así cualquier combinación
-// de notas encaja. Una reverberación corta hace que no suene seco.
+// de notas encaja. Pensado para que se oiga igual de bien en el altavoz del
+// móvil, que casi no da nada por debajo de ~300 Hz: timbres con armónicos (FM,
+// ondas triangulares, cuadradas y de sierra filtradas) y la parte importante de
+// cada sonido entre 500 Hz y 5 kHz, en capas (golpe + cuerpo + brillo).
+//
+// En el móvil el audio solo arranca con un gesto que el navegador acepte
+// (soltar el dedo, un clic o una tecla; poner el dedo no vale) y iOS lo
+// interrumpe al bloquear la pantalla o cambiar de app: por eso se reanuda en
+// cada uno de esos gestos y al volver a la pestaña, esté «suspended» o
+// «interrupted».
 
 const sfx = (() => {
   let ctx = null;
-  let out = null; // salida principal (con compresor)
+  let bus = null; // salida principal (con presencia y compresor)
   let wet = null; // envío a la reverberación
   let noise = null;
   let muted = store.get('muted', false);
@@ -137,37 +147,32 @@ const sfx = (() => {
 
   function build() {
     const comp = ctx.createDynamicsCompressor();
-    comp.threshold.value = -18;
-    comp.ratio.value = 4;
-    out = ctx.createGain();
-    out.gain.value = 0.9;
-    // Ecualización pensada para el altavoz del móvil, que no da graves: se
-    // refuerzan los medios graves (donde sí responde) y se suavizan los
-    // agudos para que nada chille. En el ordenador apenas se nota.
-    const mids = ctx.createBiquadFilter();
-    mids.type = 'peaking';
-    mids.frequency.value = 320;
-    mids.Q.value = 0.9;
-    mids.gain.value = 4;
-    const highs = ctx.createBiquadFilter();
-    highs.type = 'highshelf';
-    highs.frequency.value = 4500;
-    highs.gain.value = -6;
-    out.connect(mids).connect(highs).connect(comp).connect(ctx.destination);
-
-    // reverberación: respuesta al impulso hecha con ruido que se apaga
-    const len = Math.floor(ctx.sampleRate * 1.4);
+    comp.threshold.value = -14;
+    comp.knee.value = 8;
+    comp.ratio.value = 3;
+    comp.attack.value = 0.003;
+    comp.release.value = 0.15;
+    bus = ctx.createGain();
+    bus.gain.value = 0.85;
+    // un poco de presencia (2,5 kHz): es lo que hace que algo «salte» en un altavoz pequeño
+    const presence = ctx.createBiquadFilter();
+    presence.type = 'peaking';
+    presence.frequency.value = 2500;
+    presence.Q.value = 0.8;
+    presence.gain.value = 3;
+    bus.connect(presence).connect(comp).connect(ctx.destination);
+    // reverberación corta y brillante: respuesta al impulso hecha con ruido que se apaga
+    const len = Math.floor(ctx.sampleRate * 0.9);
     const ir = ctx.createBuffer(2, len, ctx.sampleRate);
     for (let ch = 0; ch < 2; ch++) {
       const d = ir.getChannelData(ch);
-      for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len) ** 3;
+      for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len) ** 2.5;
     }
     const conv = ctx.createConvolver();
     conv.buffer = ir;
     wet = ctx.createGain();
-    wet.gain.value = 0.22;
-    wet.connect(conv).connect(out);
-
+    wet.gain.value = 0.18;
+    wet.connect(conv).connect(bus);
     noise = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
     const nd = noise.getChannelData(0);
     for (let i = 0; i < nd.length; i++) nd[i] = Math.random() * 2 - 1;
@@ -177,10 +182,15 @@ const sfx = (() => {
     if (!ctx) {
       const AC = window.AudioContext || window.webkitAudioContext;
       if (!AC) return;
-      ctx = new AC();
+      ctx = new AC({ latencyHint: 'interactive' });
       build();
     }
-    if (ctx.state === 'suspended') ctx.resume();
+    if (ctx.state !== 'running') ctx.resume().catch(() => {});
+  }
+
+  /** Al volver a la pestaña: reanuda el audio si ya existía (sin gesto no se puede crear). */
+  function wake() {
+    if (ctx && ctx.state !== 'running') ctx.resume().catch(() => {});
   }
 
   const ready = () => !muted && ctx;
@@ -191,138 +201,96 @@ const sfx = (() => {
     g.gain.exponentialRampToValueAtTime(0.0001, t + attack + decay);
   }
 
-  /** Una nota: oscilador con subida/bajada de tono opcional y filtro paso bajo. */
-  function voice(freq, { type = 'sine', vol = 0.15, attack = 0.005, decay = 0.15, to, glide = 0.04, delay = 0, lp, reverb = 1 } = {}) {
+  function send(g, amount) {
+    if (!amount) return;
+    const s = ctx.createGain();
+    s.gain.value = amount;
+    g.connect(s).connect(wet);
+  }
+
+  /** Tono con armónicos: onda, barrido de tono opcional y filtro paso bajo. */
+  function tone(freq, { type = 'triangle', vol = 0.12, attack = 0.004, decay = 0.15, to, glide = 0.05, delay = 0, lp = 6000, detune = 0, reverb = 0.4 } = {}) {
     if (!ready()) return;
     const t = ctx.currentTime + delay;
     const o = ctx.createOscillator();
-    const g = ctx.createGain();
     o.type = type;
+    o.detune.value = detune;
     o.frequency.setValueAtTime(freq, t);
     if (to) o.frequency.exponentialRampToValueAtTime(to, t + glide);
+    const f = ctx.createBiquadFilter();
+    f.type = 'lowpass';
+    f.frequency.value = lp;
+    const g = ctx.createGain();
     env(g, t, vol, attack, decay);
-    let node = o;
-    if (lp) {
-      const f = ctx.createBiquadFilter();
-      f.type = 'lowpass';
-      f.frequency.value = lp;
-      node = node.connect(f);
-    }
-    node.connect(g);
-    g.connect(out);
-    if (reverb) {
-      const send = ctx.createGain();
-      send.gain.value = reverb;
-      g.connect(send).connect(wet);
-    }
+    o.connect(f).connect(g).connect(bus);
+    send(g, reverb);
     o.start(t);
     o.stop(t + attack + decay + 0.05);
   }
 
-  /** Campanita de cristal: un parcial grave y otro inarmónico agudo. */
-  function bell(freq, { vol = 0.06, delay = 0, decay = 0.7 } = {}) {
-    voice(freq, { vol, delay, decay, reverb: 1.4 });
-    voice(freq * 2.76, { vol: vol * 0.35, delay, decay: decay * 0.4, reverb: 1.4 });
-  }
-
-  /** Curva de saturación para dar «garra» a los ruidos graves (motores, explosiones). */
-  let drive = null;
-  function driveCurve() {
-    if (drive) return drive;
-    drive = new Float32Array(1024);
-    for (let i = 0; i < drive.length; i++) {
-      const x = (i / (drive.length - 1)) * 2 - 1;
-      drive[i] = Math.tanh(x * 3.5);
-    }
-    return drive;
-  }
-
   /**
-   * Ruido grave con cuerpo: paso bajo que se cierra de `from` a `to` Hz,
-   * saturado. Es el rugido de un cohete o el estruendo de una explosión.
+   * Nota FM: un oscilador modula a otro. Con ratio entero suena a marimba o
+   * xilófono; con ratio raro (3,5; 2,76) a campana o madera. El índice baja con
+   * la nota: brillante al golpe y redonda al final.
    */
-  function roar({ from = 1800, to = 400, dur = 1.4, vol = 0.3, attack = 0.02, delay = 0, reverb = 0.8, drive = true } = {}) {
+  function fm(freq, { ratio = 2, index = 3, vol = 0.12, decay = 0.35, delay = 0, reverb = 0.5, attack = 0.002 } = {}) {
+    if (!ready()) return;
+    const t = ctx.currentTime + delay;
+    const car = ctx.createOscillator();
+    const mod = ctx.createOscillator();
+    const depth = ctx.createGain();
+    car.frequency.value = freq;
+    mod.frequency.value = freq * ratio;
+    depth.gain.setValueAtTime(freq * index, t);
+    depth.gain.exponentialRampToValueAtTime(freq * 0.05 + 1, t + decay);
+    mod.connect(depth).connect(car.frequency);
+    const g = ctx.createGain();
+    env(g, t, vol, attack, decay);
+    car.connect(g).connect(bus);
+    send(g, reverb);
+    car.start(t);
+    mod.start(t);
+    car.stop(t + decay + 0.05);
+    mod.stop(t + decay + 0.05);
+  }
+
+  /** Ruido filtrado con barrido: soplidos, chasquidos, chisporroteo. */
+  function hiss({ from = 1000, to = 3000, dur = 0.12, vol = 0.08, delay = 0, q = 1, reverb = 0.2, type = 'bandpass' } = {}) {
     if (!ready()) return;
     const t = ctx.currentTime + delay;
     const src = ctx.createBufferSource();
     src.buffer = noise;
     src.loop = true;
-    const lp = ctx.createBiquadFilter();
-    lp.type = 'lowpass';
-    lp.Q.value = 0.7;
-    lp.frequency.setValueAtTime(from, t);
-    lp.frequency.exponentialRampToValueAtTime(to, t + dur);
-    const g = ctx.createGain();
-    env(g, t, vol, attack, dur);
-    if (drive) {
-      const sh = ctx.createWaveShaper();
-      sh.curve = driveCurve();
-      src.connect(lp).connect(sh).connect(g);
-    } else src.connect(lp).connect(g);
-    g.connect(out);
-    if (reverb) {
-      const send = ctx.createGain();
-      send.gain.value = reverb;
-      g.connect(send).connect(wet);
-    }
-    src.start(t);
-    src.stop(t + attack + dur + 0.05);
-  }
-
-  /** Golpe grave que cae de tono: el «bum» que da peso a una explosión o un despegue. */
-  function thump({ from = 120, to = 34, vol = 0.4, dur = 0.35, delay = 0 } = {}) {
-    voice(from, { to, glide: dur * 0.8, vol, decay: dur, delay, reverb: 0.5 });
-    punch({ from, to, vol: vol * 0.6, dur, delay });
-  }
-
-  /**
-   * El mismo golpe, saturado y filtrado entre 150 y 700 Hz: sus armónicos son
-   * lo que se oye del golpe en un altavoz que no da graves (el móvil), y el
-   * oído rellena el grave que falta.
-   */
-  function punch({ from, to, vol, dur, delay = 0 }) {
-    if (!ready()) return;
-    const t = ctx.currentTime + delay;
-    const o = ctx.createOscillator();
-    o.frequency.setValueAtTime(from, t);
-    o.frequency.exponentialRampToValueAtTime(to, t + dur * 0.8);
-    const pre = ctx.createGain();
-    pre.gain.value = 4; // empuja la onda contra la saturación
-    const sh = ctx.createWaveShaper();
-    sh.curve = driveCurve();
-    const hp = ctx.createBiquadFilter();
-    hp.type = 'highpass';
-    hp.frequency.value = 150;
-    const lp = ctx.createBiquadFilter();
-    lp.type = 'lowpass';
-    lp.frequency.value = 700;
-    const g = ctx.createGain();
-    env(g, t, vol, 0.005, dur);
-    o.connect(pre).connect(sh).connect(hp).connect(lp).connect(g).connect(out);
-    o.start(t);
-    o.stop(t + dur + 0.05);
-  }
-
-  /** Ruido filtrado: soplidos y chasquidos. */
-  function hiss({ from = 800, to = 2400, dur = 0.12, vol = 0.06, delay = 0, q = 1.2 } = {}) {
-    if (!ready()) return;
-    const t = ctx.currentTime + delay;
-    const src = ctx.createBufferSource();
-    src.buffer = noise;
+    src.loopStart = Math.random() * 0.5;
     const f = ctx.createBiquadFilter();
-    f.type = 'bandpass';
+    f.type = type;
     f.Q.value = q;
     f.frequency.setValueAtTime(from, t);
     f.frequency.exponentialRampToValueAtTime(to, t + dur);
     const g = ctx.createGain();
-    env(g, t, vol, 0.01, dur);
-    src.connect(f).connect(g).connect(out);
+    env(g, t, vol, 0.004, dur);
+    src.connect(f).connect(g).connect(bus);
+    send(g, reverb);
     src.start(t);
     src.stop(t + dur + 0.05);
   }
 
+  /** Campanita de moneda: dos parciales agudos, el «ding» de tragaperras. */
+  function coin(delay = 0, vol = 0.07, base = 1975) {
+    fm(base, { ratio: 1.5, index: 1.2, vol, decay: 0.18, delay, reverb: 0.5 });
+    fm(base * 1.335, { ratio: 1.5, index: 1, vol: vol * 1.1, decay: 0.45, delay: delay + 0.07, reverb: 0.6 });
+  }
+
+  /** Golpe con cuerpo que se oye en el móvil: ruido que se cierra en medios y un tono que cae desde arriba. */
+  function crunch({ vol = 0.3, delay = 0, dur = 0.5 } = {}) {
+    hiss({ from: 3200, to: 260, dur, vol, delay, q: 0.6, reverb: 0.7, type: 'lowpass' });
+    tone(420, { type: 'square', to: 90, glide: dur * 0.6, vol: vol * 0.35, decay: dur * 0.7, delay, lp: 1800, reverb: 0.4 });
+    hiss({ from: 900, to: 500, dur: dur * 0.6, vol: vol * 0.6, delay, q: 1.4, reverb: 0.3 });
+  }
+
   return {
     ensure,
+    wake,
     get muted() {
       return muted;
     },
@@ -331,190 +299,140 @@ const sfx = (() => {
       store.set('muted', muted);
       return muted;
     },
-    /** «Fiu» suave al disparar. */
+    /** Disparo: «fiuuu» que sube, con soplido. */
     shoot: () => {
-      hiss({ from: 700, to: 2600, dur: 0.09, vol: 0.05 });
-      voice(330, { to: 660, glide: 0.06, vol: 0.06, decay: 0.08, reverb: 0.3 });
+      tone(520, { type: 'square', to: 1500, glide: 0.08, vol: 0.05, decay: 0.1, lp: 3000, reverb: 0.2 });
+      hiss({ from: 900, to: 4200, dur: 0.1, vol: 0.06, q: 1.4 });
     },
-    /** Tic-tac de cristal al girar el lanzador. */
+    /** Cambiar de bola: «tic-tic» de cristal. */
     swap: () => {
-      voice(note(7), { type: 'triangle', vol: 0.05, decay: 0.05 });
-      voice(note(9), { type: 'triangle', vol: 0.05, decay: 0.06, delay: 0.06 });
+      fm(note(9), { ratio: 3, index: 1.5, vol: 0.07, decay: 0.07 });
+      fm(note(12), { ratio: 3, index: 1.5, vol: 0.07, decay: 0.09, delay: 0.06 });
     },
-    /** «Tuk» apagado cuando la bola se pega sin explotar nada. */
+    /** Se pega sin explotar nada: «toc» de madera, corto y claro. */
     stick: () => {
-      voice(260, { to: 150, glide: 0.06, vol: 0.16, decay: 0.09, lp: 900, reverb: 0.4 });
-      hiss({ from: 2000, to: 1200, dur: 0.03, vol: 0.03 });
+      fm(740, { ratio: 3.5, index: 2.2, vol: 0.14, decay: 0.09, reverb: 0.25 });
+      hiss({ from: 3500, to: 2200, dur: 0.025, vol: 0.06, q: 2 });
     },
     /**
-     * «Blop» de burbuja. Cada explosión de la cadena sube una nota, y la racha
-     * (disparos seguidos explotando algo) empieza la escala más arriba.
+     * Una burbuja explota: gota que sube («plop») + nota de marimba de la escala
+     * (sube con cada burbuja de la cadena, y la racha empieza más arriba) + chispa.
      */
-    pop: (i, delay, streak = 0) => {
-      const n = Math.min(i + Math.min(streak, 6) * 2, 16);
+    pop: (i, delay = 0, streak = 0) => {
+      const n = Math.min(i + Math.min(streak, 6) * 2, 18);
       const f = note(n);
-      voice(f * 0.5, { to: f, glide: 0.035, vol: 0.15, decay: 0.12, delay, reverb: 0.6 });
-      voice(f * 0.25, { to: f * 0.75, glide: 0.03, vol: 0.08, decay: 0.07, delay, lp: 1200, reverb: 0 }); // cuerpo
-      hiss({ from: 3200, to: 5200, dur: 0.035, vol: 0.05, delay, q: 2 }); // chasquido de la burbuja
-      bell(f * 2, { vol: 0.025, delay: delay + 0.01, decay: 0.3 });
+      tone(f * 0.75, { type: 'sine', to: f * 1.9, glide: 0.03, vol: 0.13, decay: 0.07, delay, lp: 8000, reverb: 0.2 });
+      fm(f, { ratio: 4, index: 1.6, vol: 0.09, decay: 0.28, delay: delay + 0.01, reverb: 0.5 });
+      hiss({ from: 5000, to: 8000, dur: 0.03, vol: 0.04, delay, q: 3, reverb: 0 });
     },
-    /** Silbido de cohete y campanita cuando sale una bola en palmera. */
-    launch: (delay) => {
-      voice(380, { to: 1300, glide: 0.25, vol: 0.035, decay: 0.28, delay, reverb: 0.8 });
-      bell(note(10 + Math.floor(Math.random() * 5)), { vol: 0.04, delay: delay + 0.12 });
+    /** Una bola sale en palmera: silbido que sube y campanita. */
+    launch: (delay = 0) => {
+      tone(600, { type: 'triangle', to: 1800, glide: 0.2, vol: 0.035, decay: 0.22, delay, reverb: 0.5 });
+      fm(note(10 + Math.floor(Math.random() * 5)), { ratio: 2.76, index: 1.4, vol: 0.04, decay: 0.4, delay: delay + 0.1 });
     },
-    /** Lluvia de campanitas para las avalanchas. */
+    /** Avalancha: cascada de marimba que baja y traqueteo de bolas que caen. */
     avalanche: () => {
-      thump({ from: 90, to: 40, vol: 0.3, dur: 0.4 });
-      hiss({ from: 300, to: 2600, dur: 0.5, vol: 0.08, q: 0.7 });
-      [10, 12, 14, 15, 17, 19, 22].forEach((n, i) => bell(note(n), { vol: 0.055, delay: 0.12 + i * 0.06 }));
+      [14, 13, 12, 11, 10, 9, 8].forEach((n, i) => fm(note(n), { ratio: 4, index: 1.4, vol: 0.07, decay: 0.25, delay: i * 0.055 }));
+      for (let i = 0; i < 9; i++) hiss({ from: 2400, to: 1500, dur: 0.03, vol: 0.05, delay: 0.05 + i * 0.045 + Math.random() * 0.02, q: 3, reverb: 0.3 });
     },
-    /**
-     * Despegue del cohete: un chorro de propulsión que crece, se mantiene
-     * mientras sube y se aleja, sin golpe (el golpe es de la mina). Capas:
-     * - chorro: ruido que se abre de grave a agudo, como el escape al acelerar;
-     * - chisporroteo: el mismo ruido cortado muy deprisa, el crepitar de la llama;
-     * - retumbar: un zumbido grave y constante debajo;
-     * - alejamiento: el filtro sube y el volumen baja al final, como si se fuera.
-     */
+    /** Despegue del cohete: chorro que sube y chisporrotea, con un tono que acelera. */
     rocket: () => {
-      if (!ready()) return;
-      const t = ctx.currentTime;
-      const ATTACK = 0.18; // crece, no estalla
-      const HOLD = 0.75; // lo que tarda en cruzar la pantalla
-      const FADE = 0.9; // se aleja
-      const end = t + ATTACK + HOLD + FADE;
-      const shape = (g, vol) => {
-        g.gain.setValueAtTime(0.0001, t);
-        g.gain.exponentialRampToValueAtTime(vol, t + ATTACK);
-        g.gain.setValueAtTime(vol, t + ATTACK + HOLD);
-        g.gain.exponentialRampToValueAtTime(0.0001, end);
-      };
-      const nodes = [];
-      const noiseSrc = () => {
-        const src = ctx.createBufferSource();
-        src.buffer = noise;
-        src.loop = true;
-        src.loopStart = Math.random() * 0.5;
-        nodes.push(src);
-        return src;
-      };
-
-      // chorro
-      const jet = noiseSrc();
-      const bp = ctx.createBiquadFilter();
-      bp.type = 'bandpass';
-      bp.Q.value = 0.55;
-      bp.frequency.setValueAtTime(320, t);
-      bp.frequency.exponentialRampToValueAtTime(1400, t + ATTACK + HOLD);
-      bp.frequency.exponentialRampToValueAtTime(3200, end);
-      const jg = ctx.createGain();
-      shape(jg, 0.42);
-      jet.connect(bp).connect(jg).connect(out);
-      const send = ctx.createGain();
-      send.gain.value = 0.7;
-      jg.connect(send).connect(wet);
-
-      // chisporroteo: ruido agudo cuya ganancia salta 40 veces por segundo
-      const crackle = noiseSrc();
-      const hp = ctx.createBiquadFilter();
-      hp.type = 'highpass';
-      hp.frequency.value = 2500;
-      const gate = ctx.createGain();
-      gate.gain.value = 0.5;
-      const lfo = ctx.createOscillator();
-      lfo.type = 'square';
-      lfo.frequency.setValueAtTime(31, t);
-      lfo.frequency.linearRampToValueAtTime(47, end);
-      const depth = ctx.createGain();
-      depth.gain.value = 0.5;
-      lfo.connect(depth).connect(gate.gain);
-      nodes.push(lfo);
-      const cg = ctx.createGain();
-      shape(cg, 0.09);
-      crackle.connect(hp).connect(gate).connect(cg).connect(out);
-
-      // retumbar grave (sin caída de tono: no es una explosión)
-      const rumble = noiseSrc();
-      const lp = ctx.createBiquadFilter();
-      lp.type = 'lowpass';
-      lp.frequency.value = 160;
-      const pre = ctx.createGain();
-      pre.gain.value = 3; // más saturación: armónicos que se oyen en el móvil
-      const sh = ctx.createWaveShaper();
-      sh.curve = driveCurve();
-      const body = ctx.createBiquadFilter(); // deja pasar el grave y sus armónicos hasta 600 Hz
-      body.type = 'lowpass';
-      body.frequency.value = 600;
-      const rg = ctx.createGain();
-      shape(rg, 0.3);
-      rumble.connect(lp).connect(pre).connect(sh).connect(body).connect(rg).connect(out);
-
-      nodes.forEach((n) => {
-        n.start(t);
-        n.stop(end + 0.05);
-      });
+      hiss({ from: 400, to: 2800, dur: 1.2, vol: 0.2, q: 0.6, reverb: 0.5 });
+      hiss({ from: 3000, to: 6000, dur: 1.1, vol: 0.05, q: 4, reverb: 0.2 });
+      tone(300, { type: 'sawtooth', to: 900, glide: 1, vol: 0.05, attack: 0.15, decay: 1, lp: 1800, reverb: 0.5 });
+      for (let i = 0; i < 16; i++) hiss({ from: 5000, to: 3000, dur: 0.02, vol: 0.04, delay: 0.1 + i * 0.06 + Math.random() * 0.03, q: 5, reverb: 0 });
     },
-    /** Explosión de la mina: golpe grave y estruendo que se apaga. */
-    /**
-     * Explosión de la mina bajo el agua: un golpe seco, un «bum» hondo y
-     * apagado (ruido grave sin saturar, que se va cerrando) y un burbujeo
-     * que sube al final.
-     */
+    /** Mina: estallido con cuerpo en medios (se oye en el móvil) y burbujeo al final. */
     boom: () => {
-      hiss({ from: 2200, to: 500, dur: 0.07, vol: 0.09, q: 0.6 });
-      thump({ from: 120, to: 32, vol: 0.6, dur: 0.75 });
-      roar({ from: 1100, to: 60, dur: 1.4, vol: 0.55, attack: 0.008, reverb: 1.4, drive: false });
-      for (let i = 0; i < 7; i++) {
-        const f = 260 + Math.random() * 380;
-        voice(f, { to: f * 2, glide: 0.05, vol: 0.035, decay: 0.07, delay: 0.25 + i * 0.07 + Math.random() * 0.05, reverb: 0.6 });
+      hiss({ from: 5000, to: 1500, dur: 0.05, vol: 0.12, q: 0.5, reverb: 0 });
+      crunch({ vol: 0.36, dur: 0.9 });
+      for (let i = 0; i < 8; i++) {
+        const f = 500 + Math.random() * 700;
+        tone(f, { type: 'sine', to: f * 2, glide: 0.04, vol: 0.05, decay: 0.06, delay: 0.3 + i * 0.07 + Math.random() * 0.04, reverb: 0.4 });
       }
     },
-    /** Destello de la perla arcoíris al pegarse. */
-    sparkle: () => [12, 14, 16, 19].forEach((n, i) => bell(note(n), { vol: 0.045, delay: i * 0.05, decay: 0.5 })),
-    /** Una estrella de mar llega al contador: tres campanitas que suben. */
-    bonus: () => [14, 19, 26].forEach((n, i) => bell(note(n), { vol: 0.06, delay: i * 0.07, decay: 0.6 })),
-    /** Un ancla salta: zumbido que sube y baja, como un rayo de arriba abajo. */
+    /** Perla arcoíris: glissando de campanitas que sube. */
+    sparkle: () => [10, 11, 12, 13, 14, 15, 16, 17, 19].forEach((n, i) => fm(note(n), { ratio: 3.01, index: 1.2, vol: 0.05, decay: 0.5, delay: i * 0.035 })),
+    /** Una estrella de mar llega al contador: tres campanas que suben y un brillo. */
+    bonus: () => {
+      [12, 16, 19].forEach((n, i) => fm(note(n), { ratio: 2.76, index: 1.8, vol: 0.08, decay: 0.6, delay: i * 0.08 }));
+      hiss({ from: 6000, to: 9000, dur: 0.4, vol: 0.03, delay: 0.16, q: 0.8, reverb: 0.8 });
+    },
+    /** Un ancla salta: zumbido eléctrico que sube y chisporrotea. */
     zap: (delay = 0) => {
-      voice(220, { type: 'sawtooth', to: 1400, glide: 0.12, vol: 0.06, decay: 0.18, delay, lp: 2400, reverb: 0.8 });
-      hiss({ from: 3000, to: 600, dur: 0.25, vol: 0.06, delay });
+      tone(320, { type: 'sawtooth', to: 1800, glide: 0.1, vol: 0.06, decay: 0.16, delay, lp: 3500, reverb: 0.6 });
+      for (let i = 0; i < 5; i++) hiss({ from: 4500, to: 2500, dur: 0.02, vol: 0.05, delay: delay + i * 0.03, q: 4, reverb: 0 });
     },
-    /** Clic metálico al cargar o descargar una bola especial. */
+    /** Clic al cargar o descargar una bola especial. */
     arm: (on) => {
-      voice(on ? note(5) : note(7), { type: 'triangle', vol: 0.07, decay: 0.07 });
-      voice(on ? note(9) : note(4), { type: 'triangle', vol: 0.06, decay: 0.09, delay: 0.07 });
+      fm(on ? note(5) : note(9), { ratio: 3.5, index: 2, vol: 0.09, decay: 0.07 });
+      fm(on ? note(9) : note(5), { ratio: 3.5, index: 2, vol: 0.08, decay: 0.1, delay: 0.07 });
     },
-    /** Campanitas al ganar una bola especial. */
-    gain: () => [7, 9, 12].forEach((n, i) => bell(note(n), { vol: 0.05, delay: 0.25 + i * 0.08 })),
-    /** Soplido grave cuando el mapa baja un bloque. */
-    scroll: () => hiss({ from: 300, to: 900, dur: 0.35, vol: 0.04, q: 0.8 }),
-    /** Arpegio de campanas y acorde final. */
+    /** Al ganar una mina o una perla arcoíris: arpegio corto y moneda. */
+    gain: () => {
+      [7, 9, 12].forEach((n, i) => fm(note(n), { ratio: 2, index: 1.4, vol: 0.06, decay: 0.3, delay: 0.1 + i * 0.07 }));
+      coin(0.32, 0.06);
+    },
+    /**
+     * ¡Premio de cohete! Arpegio rapidísimo que sube, acorde de «ta-chán» con
+     * coro y lluvia de monedas. El supercohete, una octava más y más largo.
+     */
+    prize: (sup = false) => {
+      const steps = sup ? [0, 2, 4, 5, 7, 9, 10, 12, 14, 15] : [0, 2, 4, 5, 7, 9, 10];
+      steps.forEach((n, i) => tone(note(n), { type: 'square', vol: 0.045, decay: 0.08, delay: i * 0.04, lp: 4200, reverb: 0.3 }));
+      const at = steps.length * 0.04 + 0.02;
+      (sup ? [10, 12, 14, 15] : [5, 7, 9, 10]).forEach((n) => {
+        for (const d of [-9, 9]) tone(note(n) / 2, { type: 'sawtooth', vol: 0.03, attack: 0.02, decay: sup ? 1.3 : 0.9, delay: at, lp: 3200, detune: d, reverb: 0.7 });
+        fm(note(n), { ratio: 2, index: 1.5, vol: 0.05, decay: 0.8, delay: at });
+      });
+      hiss({ from: 6000, to: 9000, dur: 0.6, vol: 0.035, delay: at, q: 0.7, reverb: 0.8 });
+      for (let i = 0; i < (sup ? 12 : 7); i++) coin(at + 0.12 + i * 0.09, 0.05 + Math.random() * 0.02, 1975 * 2 ** ((i % 3) / 12));
+    },
+    /** El premio entra en su botón: «shlup» y moneda. */
+    store: () => {
+      hiss({ from: 3000, to: 700, dur: 0.12, vol: 0.06, q: 1.2 });
+      coin(0.05, 0.08, 2349);
+    },
+    /** Soplido cuando el mapa baja un bloque. */
+    scroll: () => hiss({ from: 500, to: 1600, dur: 0.35, vol: 0.05, q: 0.8 }),
+    /** Victoria: fanfarria de metal (sierra filtrada), acorde y campanas. */
     win: () => {
-      // fanfarria: tres notas que suben, un acorde grande y una lluvia de campanitas
-      [0, 2, 5].forEach((n, i) => {
-        voice(note(n), { type: 'triangle', vol: 0.11, attack: 0.01, decay: 0.22, delay: i * 0.13, lp: 3200 });
-        voice(note(n) / 2, { type: 'sawtooth', vol: 0.03, attack: 0.01, decay: 0.2, delay: i * 0.13, lp: 1400 });
-      });
-      [5, 7, 9, 10].forEach((n) => {
-        voice(note(n) / 2, { type: 'triangle', vol: 0.07, attack: 0.03, decay: 1.6, delay: 0.42, lp: 2600 });
-        voice(note(n) / 4, { type: 'sawtooth', vol: 0.025, attack: 0.05, decay: 1.4, delay: 0.42, lp: 900 });
-      });
-      thump({ from: 110, to: 50, vol: 0.25, dur: 0.5, delay: 0.42 });
-      [10, 12, 14, 15, 17, 19, 20].forEach((n, i) => bell(note(n), { vol: 0.05, delay: 0.55 + i * 0.07, decay: 0.9 }));
+      const brass = (n, delay, dur, vol = 0.07) => {
+        for (const d of [-7, 7]) tone(note(n) / 2, { type: 'sawtooth', vol, attack: 0.03, decay: dur, delay, lp: 2600, detune: d, reverb: 0.6 });
+      };
+      brass(0, 0, 0.16);
+      brass(2, 0.15, 0.16);
+      brass(4, 0.3, 0.16);
+      [5, 7, 9].forEach((n) => brass(n, 0.48, 1.2, 0.05));
+      hiss({ from: 2000, to: 600, dur: 0.3, vol: 0.08, delay: 0.48, q: 0.6 });
+      [10, 12, 14, 15, 17, 19, 20].forEach((n, i) => fm(note(n), { ratio: 2.76, index: 1.5, vol: 0.05, decay: 0.8, delay: 0.6 + i * 0.07 }));
     },
-    /** Tres notas que bajan, suaves. */
-    lose: () =>
-      [3, 1, 0].forEach((n, i) =>
-        voice(note(n) / 2, { type: 'triangle', vol: 0.08, attack: 0.02, decay: 0.45, delay: i * 0.22, lp: 1400 }),
-      ),
+    /** Derrota: «wa-wa-waaa» de trombón con sordina, simpático, no triste. */
+    lose: () => {
+      [7, 6, 5].forEach((n, i) => tone(note(n) / 2, { type: 'sawtooth', vol: 0.07, attack: 0.03, decay: 0.32, delay: i * 0.3, lp: 1400, reverb: 0.4 }));
+      tone(note(4) / 2, { type: 'sawtooth', to: note(2) / 2, glide: 0.8, vol: 0.07, attack: 0.03, decay: 0.9, delay: 0.9, lp: 1300, reverb: 0.5 });
+      tone((note(4) / 2) * 1.01, { type: 'sawtooth', to: note(2) / 2, glide: 0.8, vol: 0.04, attack: 0.03, decay: 0.9, delay: 0.9, lp: 900, reverb: 0.5 });
+    },
   };
 })();
+
+// Gestos que sí desbloquean el audio en el móvil, y vuelta a la pestaña.
+for (const ev of ['pointerup', 'touchend', 'click', 'keydown']) {
+  window.addEventListener(ev, () => sfx.ensure(), { capture: true, passive: true });
+}
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) sfx.wake();
+});
 
 // ── Sprites de burbuja pre-renderizados ──────────────────────────────────
 
 const DPR = Math.min(window.devicePixelRatio || 1, 2);
 
-const sprites = COLORS.map(({ base, light, dark }) => {
+// Burbuja «caramelo»: color liso y saturado, un brillo blanco nítido en media
+// luna arriba a la izquierda, una sombra suave abajo y un borde fino de su tono
+// oscuro, para que se distingan bien unas de otras (antes eran perlas de
+// nácar, con degradado redondo y reflejos).
+const sprites = COLORS.map(({ base, dark }) => {
   const size = Math.ceil((R * 2 + 4) * DPR);
   const c = document.createElement('canvas');
   c.width = c.height = size;
@@ -522,10 +440,9 @@ const sprites = COLORS.map(({ base, light, dark }) => {
   g.scale(DPR, DPR);
   const cx = R + 2;
   const r = R - BUBBLE_GAP;
-  // perla: cuerpo con degradado, sombra abajo, halo y punto de brillo arriba a la izquierda
-  const body = g.createRadialGradient(cx - r * 0.2, cx - r * 0.25, r * 0.05, cx, cx, r);
-  body.addColorStop(0, light);
-  body.addColorStop(0.5, base);
+  const body = g.createLinearGradient(0, cx - r, 0, cx + r);
+  body.addColorStop(0, base);
+  body.addColorStop(0.7, base);
   body.addColorStop(1, dark);
   g.save();
   g.beginPath();
@@ -533,35 +450,18 @@ const sprites = COLORS.map(({ base, light, dark }) => {
   g.fillStyle = body;
   g.fill();
   g.clip();
-  const shade = g.createLinearGradient(0, cx - r, 0, cx + r);
-  shade.addColorStop(0.55, 'rgba(0,0,0,0)');
-  shade.addColorStop(1, 'rgba(0,0,0,0.22)');
-  g.fillStyle = shade;
-  g.fillRect(0, 0, cx * 2, cx * 2);
-  const hx = cx - r * 0.32;
-  const hy = cx - r * 0.4;
-  const halo = g.createRadialGradient(hx, hy, 0, hx, hy, r * 0.6);
-  halo.addColorStop(0, 'rgba(255,255,255,0.8)');
-  halo.addColorStop(0.35, 'rgba(255,255,255,0.3)');
-  halo.addColorStop(1, 'rgba(255,255,255,0)');
-  g.fillStyle = halo;
-  g.fillRect(0, 0, cx * 2, cx * 2);
-  const rx = cx + r * 0.3;
-  const ry = cx + r * 0.5;
-  const back = g.createRadialGradient(rx, ry, 0, rx, ry, r * 0.38);
-  back.addColorStop(0, 'rgba(255,255,255,0.35)');
-  back.addColorStop(1, 'rgba(255,255,255,0)');
-  g.fillStyle = back;
-  g.fillRect(0, 0, cx * 2, cx * 2);
-  g.restore();
-  g.fillStyle = '#fff';
+  g.fillStyle = 'rgba(255,255,255,0.85)';
   g.beginPath();
-  g.arc(hx, hy, r * 0.17, 0, Math.PI * 2);
+  g.ellipse(cx - r * 0.28, cx - r * 0.42, r * 0.42, r * 0.2, -0.5, 0, Math.PI * 2);
   g.fill();
-  g.strokeStyle = 'rgba(255,255,255,0.3)';
-  g.lineWidth = 1;
   g.beginPath();
-  g.arc(cx, cx, r - 0.5, 0, Math.PI * 2);
+  g.arc(cx + r * 0.22, cx - r * 0.55, r * 0.09, 0, Math.PI * 2);
+  g.fill();
+  g.restore();
+  g.lineWidth = 1.4;
+  g.strokeStyle = dark;
+  g.beginPath();
+  g.arc(cx, cx, r - 0.7, 0, Math.PI * 2);
   g.stroke();
   return c;
 });
@@ -976,11 +876,12 @@ const ui = {
   maps: document.getElementById('maps'),
   // un botón por bola especial, en la fila de iconos bajo el lanzador
   specials: {
-    [ROCKET]: { name: 'Cohete', btn: document.getElementById('special-rocket'), count: document.getElementById('rocket-count') },
+    [ROCKET]: { btn: document.getElementById('special-rocket'), count: document.getElementById('rocket-count') },
     [MINE]: { name: 'Mina', btn: document.getElementById('special-mine'), count: document.getElementById('mine-count') },
     [RAINBOW]: { name: 'Perla arcoíris', btn: document.getElementById('special-rainbow'), count: document.getElementById('rainbow-count') },
   },
   charge: document.getElementById('rocket-charge'), // carga del supercohete en el icono del cohete
+  rocketArt: document.getElementById('rocket-art'), // el animal de la zona, que hace de cohete
   overlay: document.getElementById('overlay'),
   title: document.getElementById('overlay-title'),
   text: document.getElementById('overlay-text'),
@@ -989,6 +890,7 @@ const ui = {
   actions: document.getElementById('overlay-actions'),
   card: document.querySelector('#overlay .card'),
   screen: document.getElementById('overlay-screen'),
+  prize: document.getElementById('prize'), // capa del premio al ganar un cohete
 };
 
 // ── Estado ───────────────────────────────────────────────────────────────
@@ -1010,6 +912,7 @@ const state = {
   camStart: 0, // cámara al empezar a jugar (para la barra de progreso)
   intro: null, // { t, from, to, duration } durante el recorrido inicial
   shake: 0,
+  celebrating: false, // se está celebrando un cohete ganado: no se dispara hasta que sale volando
   streak: 0, // disparos seguidos que explotan algo
   history: [], // últimos disparos { color, popped }, para no repetir colores sin sentido
   specials: normalizeSpecials(store.get('specials', null)), // bolas especiales guardadas: { rocket: 2 }; pasan de un mapa a otro
@@ -1064,6 +967,8 @@ function ensureColorsValid() {
 
 function startLevel(index) {
   state.levelIndex = index;
+  heroImage(heroKey()); // el animal que hace de cohete, cargado antes de que haga falta
+  crownImage();
   state.grid = parseMap(LEVELS[index].map);
   state.startBubbles = bubblesLeft(state.grid);
   state.gridVersion = (state.gridVersion || 0) + 1;
@@ -1077,8 +982,6 @@ function startLevel(index) {
   state.aimCache = null;
   state.armed = null; // las guardadas se conservan: pasan de un mapa a otro
   state.inLevel = true; // hasta terminarlo o perderlo (ver forfeitSuper)
-  state.cameo = null;
-  state.cameoIn = randIn(CAMEO_FIRST);
 
   state.pendingCam = null;
   state.lastLandAt = -Infinity;
@@ -1106,7 +1009,7 @@ function startLevel(index) {
 // explica qué hacen. Se recuerda cuáles se han visto.
 const BUBBLE_INTROS = [
   { kind: 'star', is: isStar, sample: starValue(4), title: '¡Estrella de mar!', text: 'Explota con las de su color. Cuando sale del mapa, explotando o cayendo, te devuelve <strong>3 disparos</strong>.' },
-  { kind: 'urchin', is: isUrchin, sample: URCHIN, title: '¡Erizo!', text: 'No tiene color: no explota con nada. Rompe lo que lo sujeta para que <strong>caiga</strong>. El cohete y la mina también lo rompen.' },
+  { kind: 'urchin', is: isUrchin, sample: URCHIN, title: '¡Erizo!', text: 'No tiene color: no explota con nada. Rompe lo que lo sujeta para que <strong>caiga</strong>. El animal lanzado y la mina también lo rompen.' },
   { kind: 'chameleon', is: isChameleon, sample: chameleonValue(3), title: '¡Camaleón!', text: 'Después de cada disparo <strong>cambia de color</strong>. Explota con las del color que tenga en ese momento.' },
   { kind: 'jelly', is: isJelly, sample: jellyValue(5), title: '¡Medusa eléctrica!', text: 'Explota con las de su color y su descarga rompe <strong>toda su fila</strong> de lado a lado.' },
 ];
@@ -1188,8 +1091,15 @@ function updateHud() {
 function updateSpecials(gained = null) {
   store.set('specials', state.specials);
   store.set('rocketCharge', state.charge);
+  // el cohete es el animal de la zona en la que se juega
+  const hero = heroKey();
+  if (ui.rocketArt.dataset.key !== hero) {
+    ui.rocketArt.dataset.key = hero;
+    ui.rocketArt.innerHTML = animalArt(THEME_ART[hero]) + CROWN_SVG;
+  }
   for (const kind of SPECIALS) {
-    const { name, btn, count } = ui.specials[kind];
+    const { btn, count } = ui.specials[kind];
+    const name = kind === ROCKET ? heroName() : ui.specials[kind].name;
     const n = state.specials[kind] ?? 0;
     const armed = state.armed === kind;
     // el botón del cohete lleva también la mejora del supercohete y la carga que la da
@@ -1206,8 +1116,8 @@ function updateSpecials(gained = null) {
       const shown = supers ? SUPER_CHARGE : state.charge;
       btn.style.setProperty('--charge', String(shown / SUPER_CHARGE));
       ui.charge.textContent = `${shown}/${SUPER_CHARGE}`;
-      if (supers) label += ', salen como supercohete';
-      label += `. Supercohete: ${state.charge} de ${SUPER_CHARGE}`;
+      if (supers) label += ', sale en súper';
+      label += `. Súper: ${state.charge} de ${SUPER_CHARGE}`;
     }
     btn.setAttribute('aria-label', `${label}${pressed ? ', cargado' : ''}`);
     if (gained === kind || (kind === ROCKET && gained === SUPER_ROCKET)) {
@@ -1228,8 +1138,11 @@ function toggleSpecial(kind) {
   updateSpecials();
 }
 
-const AWARD_TEXT = { [ROCKET]: '¡Cohete!', [SUPER_ROCKET]: '¡Supercohete!', [MINE]: '¡Mina!', [RAINBOW]: '¡Perla arcoíris!' };
+const AWARD_TEXT = { [MINE]: '¡Mina!', [RAINBOW]: '¡Perla arcoíris!' };
 const isRocket = (kind) => kind === ROCKET || kind === SUPER_ROCKET;
+/** El animal de la zona del nivel, que hace de cohete y de supercohete. */
+const heroKey = () => THEMES[themeOf(state.levelIndex)].key;
+const heroName = () => THEMES[themeOf(state.levelIndex)].name;
 
 /** Suma una especial ganada a la fila de iconos, con su aviso. `i` separa los avisos si se ganan varias a la vez. */
 function award(kind, i = 0) {
@@ -1237,6 +1150,28 @@ function award(kind, i = 0) {
   state.specials = addSpecial(state.specials, kind);
   if ((state.specials[kind] ?? 0) === before) return; // ya tiene el máximo: no hay premio
   if (kind === SUPER_ROCKET) state.specials = addSpecial(state.specials, ROCKET); // y un cohete para estrenarlo
+  if (isRocket(kind)) {
+    // el cohete (el animal) se celebra en grande y vuela a su botón; mientras se ve, no se dispara
+    const button = ui.specials[ROCKET].btn;
+    const sup = kind === SUPER_ROCKET;
+    celebrate(ui.prize, button, {
+      sup,
+      art: animalArt(THEME_ART[heroKey()]) + (sup ? CROWN_SVG : ''),
+      title: prizeTitle(heroName(), sup),
+      subtitle: sup ? 'Desde ahora sale siempre en súper' : '6 disparos seguidos explotando',
+      onStart: () => {
+        state.celebrating = true;
+        sfx.prize(sup);
+      },
+      onFly: () => (state.celebrating = false),
+      onArrive: () => {
+        sfx.store();
+        updateSpecials(kind);
+      },
+    });
+    updateSpecials();
+    return;
+  }
   state.effects.push({ type: 'text', x: W / 2, y: state.cam + H * (0.6 + 0.07 * i), text: AWARD_TEXT[kind], t: 0, life: 1.2, big: true });
   updateSpecials(kind);
   sfx.gain();
@@ -1639,7 +1574,7 @@ function finishRocket(p) {
 }
 
 function shoot() {
-  if (state.mode !== 'playing' || shotsLeft() <= 0) return;
+  if (state.mode !== 'playing' || shotsLeft() <= 0 || state.celebrating) return;
   if (!readyToShoot(state.time, state.lastLandAt)) return; // pausa corta: evita dobles toques
   if (isRocket(state.armed)) {
     shootRocket(state.armed);
@@ -1983,7 +1918,7 @@ function forfeitSuper() {
 }
 
 function checkLose() {
-  const crossed = bottomY(state.grid, R) - state.camTarget > DEATH_Y;
+  const crossed = reachesLauncher(state.grid, state.camTarget, R, LAUNCHER_TOP);
   if (!crossed && shotsLeft() > 0) return false;
   forfeitSuper();
   state.mode = 'over';
@@ -1994,9 +1929,9 @@ function checkLose() {
   setTimeout(() => {
     if (state.mode !== 'over' || state.levelIndex !== index) return;
     showOverlay({
-      title: crossed ? '¡Casi!' : '¡Sin disparos!',
+      title: crossed ? '¡Sin sitio!' : '¡Sin disparos!',
       text: crossed
-        ? `Las burbujas han llegado a la línea en <strong>${LEVELS[index].name}</strong>.`
+        ? `Las burbujas han llegado al lanzador en <strong>${LEVELS[index].name}</strong>.`
         : `Te has quedado sin disparos en <strong>${LEVELS[index].name}</strong>. Quedaban <strong>${left}</strong> burbujas.`,
       actions: [
         { label: 'Reintentar', onClick: () => startLevel(index) },
@@ -2107,7 +2042,6 @@ function confetti(n = 140) {
 
 function update(dt) {
   state.time += dt;
-  updateCameo(dt);
   state.shake = Math.max(0, state.shake - dt);
   const hoverTo = state.hover ? 1 : 0;
   state.hoverK += Math.sign(hoverTo - state.hoverK) * Math.min(Math.abs(hoverTo - state.hoverK), HOVER_SPEED * dt);
@@ -2193,13 +2127,17 @@ function update(dt) {
 
 // ── Fondo: escena submarina ──────────────────────────────────────────────
 // La parte fija se pinta una vez en un canvas aparte, en las coordenadas del
-// diseño (390 × 844), escalada al tablero. Los rayos de luz y las partículas
-// se animan en cada fotograma.
+// diseño (390 × 844), escalada a 378 × 680. El tablero es más bajo (el pie
+// de las especiales va debajo), así que la escena se pega abajo, con la
+// arena y el lanzador, y se le recorta lo que sobra de agua por arriba. Los
+// rayos de luz y las partículas se animan en cada fotograma.
 
 const SCENE_W = 390;
 const SCENE_H = 844;
+const SCENE_PX_H = 680; // alto al que se pinta la escena
+const SCENE_TOP = H - SCENE_PX_H; // negativo: lo que queda por encima del tablero
 const SX = W / SCENE_W;
-const SY = H / SCENE_H;
+const SY = SCENE_PX_H / SCENE_H;
 
 // Cada temática tiene su escena: el agua (más oscura cuanto más profunda), lo
 // que hay en el fondo, cuánta luz entra y el color de las partículas.
@@ -2446,7 +2384,7 @@ function sceneFor(key) {
   const look = SCENES[key];
   const c = document.createElement('canvas');
   c.width = Math.round(W * DPR);
-  c.height = Math.round(H * DPR);
+  c.height = Math.round(SCENE_PX_H * DPR);
   const g = c.getContext('2d');
   g.setTransform(SX * DPR, 0, 0, SY * DPR, 0, 0);
   g.lineCap = 'round';
@@ -2483,7 +2421,7 @@ function sceneFor(key) {
   look.decor(d);
 
   // resplandor bajo el lanzador y viñeta, iguales en todas
-  const glowY = (BOARD.shooterY + 32) / SY;
+  const glowY = (BOARD.shooterY + 32 - SCENE_TOP) / SY;
   g.save();
   g.translate(195, glowY);
   g.scale(1, 44 / 130);
@@ -2515,7 +2453,7 @@ let rayGradient = null;
 function drawBackground() {
   const key = THEMES[LEVELS[state.levelIndex].theme].key;
   const look = SCENES[key];
-  ctx.drawImage(sceneFor(key), 0, 0, W, H);
+  ctx.drawImage(sceneFor(key), 0, SCENE_TOP, W, SCENE_PX_H);
 
   // rayos que respiran (menos cuanto más profunda es la temática)
   ctx.save();
@@ -2538,7 +2476,6 @@ function drawBackground() {
   });
   ctx.restore();
 
-  drawCameo(key);
 
   // partículas
   ctx.fillStyle = look.mote;
@@ -2551,78 +2488,6 @@ function drawBackground() {
     ctx.fill();
   }
   ctx.globalAlpha = 1;
-}
-
-// ── El animal de la temática ─────────────────────────────────────────────
-// De vez en cuando cruza el fondo nadando, por detrás de las perlas, y a
-// mitad de camino se para a saludar.
-
-const animalImages = {};
-function animalImage(key) {
-  if (!animalImages[key]) {
-    const img = new Image();
-    img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(
-      `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 150" width="400" height="300">${THEME_ART[key].svg}</svg>`,
-    )}`;
-    animalImages[key] = img;
-  }
-  return animalImages[key];
-}
-
-const randIn = ([a, b]) => a + Math.random() * (b - a);
-
-function updateCameo(dt) {
-  if (state.cameo) {
-    state.cameo.t += dt;
-    if (cameoPose(state.cameo).done) state.cameo = null;
-    return;
-  }
-  if (!['playing', 'flying', 'scrolling'].includes(state.mode)) return;
-  state.cameoIn -= dt;
-  if (state.cameoIn <= 0) {
-    state.cameo = makeCameo(W, H);
-    state.cameoIn = randIn(CAMEO_EVERY);
-  }
-}
-
-function drawCameo(key) {
-  const c = state.cameo;
-  if (!c) return;
-  const img = animalImage(key);
-  if (!img.complete || !img.naturalWidth) return;
-  const pose = cameoPose(c);
-  const facing = THEME_ART[key].facing;
-  const w = c.size;
-  const h = w * 0.75;
-  const t = c.t;
-  ctx.save();
-  ctx.globalAlpha = 0.38; // discreto: se ve, pero no distrae de las perlas
-  ctx.translate(pose.x, c.y + Math.sin(t * 1.6) * 8);
-  if (facing === 'left' && c.dir > 0) {
-    ctx.scale(-1, 1); // mira hacia donde nada
-  } else if (facing === 'up') {
-    ctx.rotate((c.dir > 0 ? 1 : -1) * (Math.PI / 2));
-  } else if (facing === 'front') {
-    // late como si nadara a impulsos
-    const k = Math.sin(t * 4);
-    ctx.scale(1 + 0.05 * k, 1 - 0.05 * k);
-  }
-  ctx.drawImage(img, -w / 2, -h / 2, w, h);
-  ctx.restore();
-
-}
-
-function drawDeathLine() {
-  const danger = bottomY(state.grid, R) - state.cam > DEATH_Y - 2 * rowHeight(R);
-  const pulse = danger ? 0.45 + 0.35 * Math.sin(state.time * 8) : 0.3;
-  ctx.strokeStyle = danger ? `rgba(255,80,110,${pulse})` : `rgba(214,250,255,${pulse})`;
-  ctx.setLineDash([8, 8]);
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.moveTo(8, DEATH_Y);
-  ctx.lineTo(W - 16, DEATH_Y);
-  ctx.stroke();
-  ctx.setLineDash([]);
 }
 
 /** Dibuja solo las filas que caen dentro de la pantalla (coordenadas del mapa). */
@@ -2645,7 +2510,7 @@ function drawGrid() {
 function drawProgress() {
   if (state.camStart <= 0) return;
   const top = 14;
-  const bottom = DEATH_Y - 14;
+  const bottom = 486;
   const done = 1 - state.cam / state.camStart;
   const x = W - 7;
   ctx.lineCap = 'round';
@@ -2809,52 +2674,11 @@ function drawAim() {
     return;
   }
   const shot = aimShot();
-  const pts = shot.points;
-  const spacing = 16;
-  const maxDots = 60;
-  let drawn = 0;
-  let d = R + ((state.time * 40) % spacing); // los puntos avanzan poco a poco
-  let segStart = 0;
-  // haz de luz que sale del lanzador
-  {
-    const a = pts[0];
-    const b = pts[1] || a;
-    const len = Math.hypot(b.x - a.x, b.y - a.y) || 1;
-    const k = Math.min(1, 260 / len);
-    const end = { x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k };
-    const beam = ctx.createLinearGradient(a.x, a.y, end.x, end.y);
-    beam.addColorStop(0, 'rgba(191,243,255,0.4)');
-    beam.addColorStop(1, 'rgba(191,243,255,0)');
-    ctx.strokeStyle = beam;
-    ctx.lineWidth = 18;
-    ctx.lineCap = 'round';
-    ctx.beginPath();
-    ctx.moveTo(a.x, a.y);
-    ctx.lineTo(end.x, end.y);
-    ctx.stroke();
-    ctx.lineCap = 'butt';
-  }
-  ctx.fillStyle = '#fff';
-  for (let i = 0; i < pts.length - 1 && drawn < maxDots; i++) {
-    const a = pts[i];
-    const b = pts[i + 1];
-    const len = Math.hypot(b.x - a.x, b.y - a.y) || 1;
-    while (d < segStart + len && drawn < maxDots) {
-      const t = (d - segStart) / len;
-      ctx.globalAlpha = 0.75 * (1 - drawn / maxDots);
-      ctx.beginPath();
-      ctx.arc(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, 2.6, 0, Math.PI * 2);
-      ctx.fill();
-      drawn++;
-      d += spacing;
-    }
-    segStart += len;
-  }
-  ctx.globalAlpha = 1;
 
   // Qué pasaría: con una perla (o la arcoíris, con el color que tomaría), el grupo al
   // que se uniría brilla con un pulso; con la mina, lo que va a romper.
   let ghost = state.current;
+  let pc = null;
   if (shot.cell) {
     const { row, col } = shot.cell;
     const key = `${row},${col},${state.current},${state.armed},${state.gridVersion}`;
@@ -2869,26 +2693,129 @@ function drawAim() {
         state.previewCache = { key, color, anchorTargets, ...preview };
       }
     }
-    const pc = state.previewCache;
+    pc = state.previewCache;
+    if (state.armed === RAINBOW) ghost = pc.color;
+  }
+  const glow = state.armed === MINE ? MINE_GLOW : (COLORS[ghost]?.glow ?? '#ffffff');
+  const tip = shot.cell ? cellCenter(state.grid, shot.cell.row, shot.cell.col, R) : null;
+
+  drawLaser(shot.points, glow, tip);
+  if (pc) {
     if (pc.targets) drawTargetRings(pc.targets.map(([r, c]) => ({ row: r, col: c })));
     else drawMatchHighlight(pc, pc.color);
     if (pc.anchorTargets) drawTargetRings(pc.anchorTargets.map(([r, c]) => ({ row: r, col: c })));
-    if (state.armed === RAINBOW) ghost = pc.color;
   }
 
-  // fantasma donde se quedará la burbuja
-  if (shot.cell) {
-    const p = cellCenter(state.grid, shot.cell.row, shot.cell.col, R);
-    ctx.strokeStyle = state.armed === MINE ? '#ff8c5a' : ghost == null ? '#ffffff' : COLORS[ghost].base;
-    ctx.globalAlpha = 0.55 + 0.25 * Math.sin(state.time * 6);
-    ctx.lineWidth = 2;
-    ctx.setLineDash([4, 4]);
+  // dónde se quedará: la burbuja medio transparente, con un aro de luz que gira
+  if (tip) {
+    const pulse = 0.5 + 0.5 * Math.sin(state.time * 6);
+    if (state.armed !== MINE && ghost != null) drawBubble(ctx, tip.x, tip.y, ghost, 0.9, 0.4 + 0.15 * pulse);
+    ctx.save();
+    ctx.globalAlpha = 0.75 + 0.25 * pulse;
+    ctx.strokeStyle = '#fff';
+    ctx.shadowColor = glow;
+    ctx.shadowBlur = 10 + 8 * pulse;
+    ctx.lineWidth = 2.2;
+    ctx.setLineDash([5, 4]);
+    ctx.lineDashOffset = -state.time * 12;
     ctx.beginPath();
-    ctx.arc(p.x, p.y, R - 2, 0, Math.PI * 2);
+    ctx.arc(tip.x, tip.y, R - 1, 0, Math.PI * 2);
     ctx.stroke();
-    ctx.setLineDash([]);
-    ctx.globalAlpha = 1;
+    ctx.restore();
   }
+}
+
+const MINE_GLOW = '#ff8c5a';
+
+/** Color del aro y de la mira: el de la perla del cañón o el de la especial cargada. */
+function aimGlow() {
+  if (isRocket(state.armed)) return state.armed === SUPER_ROCKET ? '#ffd27a' : '#bff3ff';
+  if (state.armed === MINE) return MINE_GLOW;
+  if (state.armed === RAINBOW) return '#ffffff';
+  return COLORS[state.current]?.glow ?? '#bff3ff';
+}
+
+// El haz se pinta en un canvas aparte para poder borrarle la punta: se apaga
+// en los últimos ~110 px alrededor de donde se quedará la burbuja, para que
+// se vea bien el aro que lo marca.
+const beamCanvas = document.createElement('canvas');
+const beamCtx = beamCanvas.getContext('2d');
+const BEAM_FADE = 110;
+
+/** Punto a la distancia `d` a lo largo de la trayectoria `pts`. */
+function pointAlong(pts, d) {
+  for (let i = 0; i < pts.length - 1; i++) {
+    const a = pts[i];
+    const b = pts[i + 1];
+    const len = Math.hypot(b.x - a.x, b.y - a.y);
+    if (d <= len || i === pts.length - 2) {
+      const t = len ? Math.min(1, d / len) : 0;
+      return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t };
+    }
+    d -= len;
+  }
+  return pts[0];
+}
+
+/**
+ * Mira láser del color `glow`: halo ancho, cuerpo del color y núcleo blanco
+ * que parpadea un poco, con destellos que viajan por él hacia arriba. Si hay
+ * `tip`, la punta se apaga alrededor de ese punto.
+ */
+function drawLaser(pts, glow, tip) {
+  if (pts.length < 2) return;
+  if (beamCanvas.width !== canvas.width || beamCanvas.height !== canvas.height) {
+    beamCanvas.width = canvas.width;
+    beamCanvas.height = canvas.height;
+  }
+  const g = beamCtx;
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  g.clearRect(0, 0, beamCanvas.width, beamCanvas.height);
+  g.setTransform(ctx.getTransform()); // la misma cámara que el tablero
+  const flick = 0.85 + 0.15 * Math.sin(state.time * 22) * Math.sin(state.time * 13);
+  g.lineCap = 'round';
+  g.lineJoin = 'round';
+  g.beginPath();
+  pts.forEach((p, i) => (i ? g.lineTo(p.x, p.y) : g.moveTo(p.x, p.y)));
+  g.shadowColor = glow;
+  g.shadowBlur = 24;
+  g.strokeStyle = hexA(glow, 0.28 * flick);
+  g.lineWidth = 20;
+  g.stroke();
+  g.shadowBlur = 12;
+  g.strokeStyle = hexA(glow, 0.85);
+  g.lineWidth = 6;
+  g.stroke();
+  g.shadowBlur = 0;
+  g.strokeStyle = `rgba(255,255,255,${0.85 * flick})`;
+  g.lineWidth = 2;
+  g.stroke();
+  let total = 0;
+  for (let i = 0; i < pts.length - 1; i++) total += Math.hypot(pts[i + 1].x - pts[i].x, pts[i + 1].y - pts[i].y);
+  for (let k = 0; k < 4; k++) {
+    const p = pointAlong(pts, (state.time * 380 + (k * total) / 4) % total);
+    const sp = g.createRadialGradient(p.x, p.y, 0, p.x, p.y, 10);
+    sp.addColorStop(0, 'rgba(255,255,255,0.95)');
+    sp.addColorStop(0.4, hexA(glow, 0.7));
+    sp.addColorStop(1, hexA(glow, 0));
+    g.fillStyle = sp;
+    g.fillRect(p.x - 10, p.y - 10, 20, 20);
+  }
+  if (tip) {
+    const fade = g.createRadialGradient(tip.x, tip.y, 0, tip.x, tip.y, BEAM_FADE);
+    fade.addColorStop(0, 'rgba(0,0,0,1)');
+    fade.addColorStop(R / BEAM_FADE, 'rgba(0,0,0,0.92)');
+    fade.addColorStop(0.55, 'rgba(0,0,0,0.55)');
+    fade.addColorStop(1, 'rgba(0,0,0,0)');
+    g.globalCompositeOperation = 'destination-out';
+    g.fillStyle = fade;
+    g.fillRect(tip.x - BEAM_FADE, tip.y - BEAM_FADE, BEAM_FADE * 2, BEAM_FADE * 2);
+    g.globalCompositeOperation = 'source-over';
+  }
+  ctx.save();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.drawImage(beamCanvas, 0, 0);
+  ctx.restore();
 }
 
 function drawMatchHighlight({ cells, pops }, colorIndex = state.current) {
@@ -3001,19 +2928,22 @@ function drawSpecialBall(kind, x, y, scale = 1) {
 }
 
 // ── Cohete ───────────────────────────────────────────────────────────────
-// Se dibuja en coordenadas de 40 × 60 (morro arriba) con el centro en (20, 30).
+// El cohete es el animal de la zona, girado para que mire hacia donde sale.
+// Los dibujos son SVG pasados a imagen para pintarlos en el canvas.
 
-const RK = {
-  finL: new Path2D('M9 34 L2 50 L10 47 Z'),
-  finR: new Path2D('M31 34 L38 50 L30 47 Z'),
-  body: new Path2D('M20 2 C 30 12, 32 26, 31 46 L 9 46 C 8 26, 10 12, 20 2 Z'),
-  nose: new Path2D('M20 2 C 25.5 7.5, 28.3 13, 29.4 18 L 10.6 18 C 11.7 13, 14.5 7.5, 20 2 Z'),
-  shine: new Path2D('M14 8 C 13 14, 12.5 24, 13 40'),
-  keel: new Path2D('M18 40 h4 v12 h-4 Z'),
-  nozzle: new Path2D('M13 46 h14 l-2 5 h-10 Z'),
-  flame: new Path2D('M1 0 C 1 12, 9 26, 9 34 C 9 26, 17 12, 17 0 Z'),
-  core: new Path2D('M5 0 C 5 8, 9 16, 9 22 C 9 16, 13 8, 13 0 Z'),
-};
+const svgImages = {};
+function svgImage(svg) {
+  if (!svgImages[svg]) {
+    const img = new Image();
+    img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+    svgImages[svg] = img;
+  }
+  return svgImages[svg];
+}
+const ready = (img) => img.complete && img.naturalWidth > 0;
+const heroImage = (key) => svgImage(animalArt(THEME_ART[key], { up: true }));
+const crownImage = () => svgImage(CROWN_SVG);
+
 const HOP_PERIOD = 2.6; // s entre «intentos de despegar»
 
 /** Ganas de despegar (0…1): sube justo antes de cada saltito y se mantiene durante él. */
@@ -3036,66 +2966,63 @@ function hopAt(t) {
 }
 
 /**
- * mode: 'idle' en el cañón (tiembla, da saltitos y la llama se dispara, como
- * si quisiera despegar), 'calm' esperando como siguiente, 'flight' volando.
+ * El animal que hace de cohete. mode: 'idle' en el cañón (tiembla y da
+ * saltitos, como si quisiera salir), 'calm' esperando, 'flight' volando. El
+ * súper es algo más grande, con brillo dorado y corona.
  */
 function drawRocket(x, y, rot, scale, mode, sup = false) {
   const t = state.time;
-  if (sup) scale *= 1.2; // el supercohete es algo más grande
-  const k = (scale * R * 3) / 60;
-  // colores: el normal es rojo; el supercohete, morado y dorado
-  const C = sup
-    ? { fin: '#8b3fd9', finEdge: '#3d1470', body: '#fff4c2', nose: '#8b3fd9', band: '#ffcf3a', keel: '#6a2aa8', halo: '255,214,90' }
-    : { fin: '#e5484d', finEdge: '#7a1f24', body: '#f4ecdf', nose: '#e5484d', band: '#c9953c', keel: '#b8343a', halo: '255,190,90' };
+  if (sup) scale *= 1.2;
+  const key = heroKey();
+  const img = heroImage(key);
+  const size = R * 3.6 * scale; // el animal ocupa su cuadro de lado a lado
+  const halo = sup ? '255,214,90' : '190,240,255';
   let ox = 0;
   let oy = 0;
   let wobble = 0;
-  let flame;
   let boost = 0;
   if (mode === 'idle') {
     // tembleque: varias frecuencias mezcladas para que no parezca un vaivén regular,
-    // y más fuerte cuanto más ganas tiene de despegar
+    // y más fuerte cuanto más ganas tiene de salir
     const hop = hopAt(t);
     const shake = 1 + 1.4 * rumbleAt(t) + 1.2 * hop;
     ox = (Math.sin(t * 57) + 0.6 * Math.sin(t * 91 + 1.3)) * 1.1 * shake;
     oy = (Math.cos(t * 43) + 0.5 * Math.sin(t * 77)) * 0.8 * shake - hop * 9;
     wobble = (Math.sin(t * 38) * 0.045 + Math.sin(t * 67 + 0.7) * 0.03) * shake;
     boost = Math.max(hop, 0.5 * rumbleAt(t));
-    flame = 0.55 + 0.18 * Math.sin(t * 45) + 0.1 * Math.sin(t * 71) + 0.35 * rumbleAt(t) + hop * 1.1;
   } else if (mode === 'calm') {
     oy = Math.sin(t * 2.4) * 1.5;
-    flame = 0.35 + 0.08 * Math.sin(t * 40);
   } else {
-    flame = 1.5 + 0.25 * Math.sin(t * 50);
     boost = 1;
+    wobble = Math.sin(t * 22) * 0.08; // aletea al nadar
   }
 
   ctx.save();
   ctx.translate(x, y);
   ctx.rotate(rot);
 
-  // halo naranja que late
+  // halo que late (dorado en el súper)
   if (mode !== 'calm') {
     const gr = R * (sup ? 2.8 : 2.2) * scale;
-    const g = ctx.createRadialGradient(0, 4 * k, 0, 0, 4 * k, gr);
-    g.addColorStop(0, `rgba(${C.halo},${0.35 + 0.2 * Math.sin(t * 4.8) + 0.25 * boost})`);
-    g.addColorStop(1, `rgba(${C.halo},0)`);
+    const g = ctx.createRadialGradient(0, 0, 0, 0, 0, gr);
+    g.addColorStop(0, `rgba(${halo},${0.3 + 0.15 * Math.sin(t * 4.8) + 0.25 * boost})`);
+    g.addColorStop(1, `rgba(${halo},0)`);
     ctx.fillStyle = g;
     ctx.beginPath();
-    ctx.arc(0, 4 * k, gr, 0, Math.PI * 2);
+    ctx.arc(0, 0, gr, 0, Math.PI * 2);
     ctx.fill();
   }
 
-  // burbujas que salen del escape
+  // burbujas que suelta por detrás
   if (mode !== 'flight') {
-    ctx.strokeStyle = '#d6faff';
+    ctx.strokeStyle = sup ? '#ffe9a6' : '#d6faff';
     ctx.lineWidth = 1.2;
     for (let i = 0; i < 4; i++) {
       const ph = (t * (mode === 'idle' ? 1.1 : 0.6) + i / 4) % 1;
       const side = i % 2 ? 1 : -1;
       ctx.globalAlpha = (1 - ph) * 0.8;
       ctx.beginPath();
-      ctx.arc(side * (3 + i * 3) * ph * scale, 21 * k + ph * 28 * scale, (1.5 + ph * 2.5) * scale, 0, Math.PI * 2);
+      ctx.arc(side * (3 + i * 3) * ph * scale, size * 0.38 + ph * 28 * scale, (1.5 + ph * 2.5) * scale, 0, Math.PI * 2);
       ctx.stroke();
     }
     ctx.globalAlpha = 1;
@@ -3103,61 +3030,25 @@ function drawRocket(x, y, rot, scale, mode, sup = false) {
 
   ctx.translate(ox, oy);
   ctx.rotate(wobble);
-  ctx.scale(k, k);
-  ctx.translate(-20, -30);
-
-  // llama
-  ctx.save();
-  ctx.translate(11, 50);
-  ctx.scale(1, flame);
-  ctx.fillStyle = '#ff8a1f';
-  ctx.fill(RK.flame);
-  ctx.fillStyle = '#ffe27a';
-  ctx.fill(RK.core);
-  ctx.restore();
-
-  ctx.lineJoin = 'round';
-  ctx.fillStyle = C.fin;
-  ctx.strokeStyle = C.finEdge;
-  ctx.lineWidth = 1.2;
-  ctx.fill(RK.finL);
-  ctx.stroke(RK.finL);
-  ctx.fill(RK.finR);
-  ctx.stroke(RK.finR);
-  ctx.fillStyle = C.body;
-  ctx.strokeStyle = '#7a5418';
-  ctx.lineWidth = 1.5;
-  ctx.fill(RK.body);
-  ctx.stroke(RK.body);
-  ctx.fillStyle = C.nose;
-  ctx.fill(RK.nose);
-  ctx.strokeStyle = 'rgba(255,255,255,0.7)';
-  ctx.lineWidth = 2;
-  ctx.lineCap = 'round';
-  ctx.stroke(RK.shine);
-  ctx.lineCap = 'butt';
-  ctx.fillStyle = '#2a8fc4';
-  ctx.strokeStyle = '#c9953c';
-  ctx.beginPath();
-  ctx.arc(20, 28, 5.5, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.stroke();
-  ctx.fillStyle = '#d6f3ff';
-  ctx.beginPath();
-  ctx.arc(18.3, 26.3, 1.6, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = C.band;
-  ctx.fillRect(9.2, 39, 21.6, 3.5);
-  ctx.fillStyle = C.keel;
-  ctx.fill(RK.keel);
-  ctx.fillStyle = '#5a6470';
-  ctx.fill(RK.nozzle);
+  if (ready(img)) {
+    // contorno blanco suave para que se lea sobre el fondo y las burbujas
+    ctx.shadowColor = sup ? 'rgba(255,214,90,0.95)' : 'rgba(255,255,255,0.9)';
+    ctx.shadowBlur = 6;
+    ctx.drawImage(img, -size / 2, -size / 2, size, size);
+    ctx.shadowBlur = 0;
+    const crown = crownImage();
+    if (sup && ready(crown)) {
+      const cw = size * 0.46;
+      const top = -size / 2 + (artTop(THEME_ART[key], { up: true }) / 200) * size;
+      ctx.drawImage(crown, -cw / 2, top - cw * 0.5, cw, cw * (40 / 60));
+    }
+  }
   ctx.restore();
 }
 
 /** El cohete en vuelo, con su estela de burbujas. */
 function drawRocketFlight(p) {
-  ctx.strokeStyle = '#d6faff';
+  ctx.strokeStyle = p.super ? '#ffe27a' : '#d6faff';
   ctx.lineWidth = 1.5;
   p.trail.forEach((q, i) => {
     if (i % 2) return;
@@ -3205,30 +3096,40 @@ function drawShooter() {
   const h = state.hoverK < 1 ? easeOut(state.hoverK) : 1;
   const L = launcherLayout(SHOOTER, h);
 
-  // anillo de luz: siempre brilla un poco, y más con el hover
+  // aro de cristal que brilla del color de lo que hay en el cañón, con un
+  // segundo aro de luz y tres lucecitas que dan vueltas; más con el hover
+  const glow = aimGlow();
+  const beat = 0.5 + 0.5 * Math.sin(state.time * 3);
   ctx.save();
-  ctx.shadowColor = 'rgba(150,235,255,0.9)';
-  ctx.shadowBlur = 10 + 8 * h;
-  ctx.fillStyle = `rgba(150,235,255,${0.08 + 0.06 * h})`;
+  const inner = ctx.createRadialGradient(L.cx, L.cy - 8, 4, L.cx, L.cy, L.r);
+  inner.addColorStop(0, hexA(glow, 0.28 + 0.1 * h));
+  inner.addColorStop(1, 'rgba(6,30,60,0.55)');
+  ctx.fillStyle = inner;
   ctx.beginPath();
   ctx.arc(L.cx, L.cy, L.r, 0, Math.PI * 2);
   ctx.fill();
-  ctx.lineWidth = 3;
-  ctx.strokeStyle = `rgba(255,255,255,${0.85 + 0.15 * h})`;
+  ctx.shadowColor = glow;
+  ctx.shadowBlur = 14 + 8 * beat + 6 * h;
+  ctx.lineWidth = 4;
+  ctx.strokeStyle = '#fff';
   ctx.stroke();
-  // dos lucecitas sobre el anillo
-  ctx.fillStyle = '#fff';
-  for (const a of [-2.4, 1.95]) {
-    ctx.beginPath();
-    ctx.arc(L.cx + Math.cos(a) * L.r, L.cy + Math.sin(a) * L.r, 3.2, 0, Math.PI * 2);
-    ctx.fill();
+  ctx.shadowBlur = 0;
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = hexA(glow, 0.5 + 0.3 * beat);
+  ctx.beginPath();
+  ctx.arc(L.cx, L.cy, L.r + 7, 0, Math.PI * 2);
+  ctx.stroke();
+  for (let k = 0; k < 3; k++) {
+    const a = state.time * 1.2 + (k * Math.PI * 2) / 3;
+    const lx = L.cx + Math.cos(a) * (L.r + 7);
+    const ly = L.cy + Math.sin(a) * (L.r + 7);
+    const g = ctx.createRadialGradient(lx, ly, 0, lx, ly, 6);
+    g.addColorStop(0, '#fff');
+    g.addColorStop(1, hexA(glow, 0));
+    ctx.fillStyle = g;
+    ctx.fillRect(lx - 6, ly - 6, 12, 12);
   }
   ctx.restore();
-  ctx.lineWidth = 1.5;
-  ctx.strokeStyle = `rgba(191,243,255,${0.15 + 0.2 * h})`;
-  ctx.beginPath();
-  ctx.arc(L.cx, L.cy, L.r + 6, 0, Math.PI * 2);
-  ctx.stroke();
 
   // disparos que quedan, en el centro del aro
   // (los de las estrellas de mar que aún vuelan hacia aquí no se cuentan todavía)
@@ -3237,11 +3138,11 @@ function drawShooter() {
   const pk = (state.time - (state.counterPulseAt ?? -9)) / 0.7;
   const pulse = pk < 1 ? Math.sin(Math.PI * pk) * (1 + 0.5 * Math.sin(pk * Math.PI * 4)) : 0;
   ctx.save();
-  ctx.translate(L.cx, L.cy + 2);
+  ctx.translate(L.cx, L.cy + 3);
   ctx.scale(1 + 0.55 * pulse, 1 + 0.55 * pulse);
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.font = `700 ${left >= 100 ? 20 : 24}px "Baloo 2", system-ui, sans-serif`;
+  ctx.font = `700 ${left >= 100 ? 22 : 26}px "Baloo 2", system-ui, sans-serif`;
   ctx.lineWidth = 4;
   ctx.strokeStyle = 'rgba(4,24,52,0.6)';
   ctx.strokeText(String(left), 0, 0);
@@ -3254,17 +3155,24 @@ function drawShooter() {
   ctx.restore();
   ctx.textBaseline = 'alphabetic';
 
-  // cañón
+  // cañón: punta de flecha del mismo color, con borde blanco
   ctx.save();
   ctx.translate(x, y);
   ctx.rotate(-state.angle + Math.PI / 2);
-  ctx.fillStyle = 'rgba(255,255,255,0.85)';
+  const base = R * CURRENT_SCALE + 6;
   ctx.beginPath();
-  ctx.moveTo(-7, -R - 6);
-  ctx.lineTo(0, -R - 20);
-  ctx.lineTo(7, -R - 6);
+  ctx.moveTo(-8.75, -base);
+  ctx.lineTo(0, -base - 17.5);
+  ctx.lineTo(8.75, -base);
   ctx.closePath();
+  ctx.shadowColor = glow;
+  ctx.shadowBlur = 10;
+  ctx.fillStyle = glow;
   ctx.fill();
+  ctx.shadowBlur = 0;
+  ctx.strokeStyle = '#fff';
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
   ctx.restore();
 
   if (['playing', 'flying', 'scrolling', 'intro'].includes(state.mode)) {
@@ -3277,7 +3185,7 @@ function drawShooter() {
     };
     drawBubble(ctx, next.x, next.y, state.next, next.scale * (1 + 0.06 * h) * refill('next'));
     // con el cohete cargado, ocupa el sitio de la perla actual y apunta hacia donde se dispara
-    if (isRocket(state.armed)) drawRocket(current.x, current.y - 4, -state.angle + Math.PI / 2, current.scale, 'idle', state.armed === SUPER_ROCKET);
+    if (isRocket(state.armed)) drawRocket(current.x, current.y - 4, -state.angle + Math.PI / 2, current.scale / CURRENT_SCALE, 'idle', state.armed === SUPER_ROCKET);
     else if (state.armed) drawSpecialBall(state.armed, current.x, current.y, current.scale);
     else drawBubble(ctx, current.x, current.y, state.current, current.scale * refill('current'));
   }
@@ -3520,7 +3428,6 @@ function render() {
   }
 
   // Capa fija de la pantalla.
-  drawDeathLine();
   drawProgress();
   drawShooter();
   drawScreenEffects();
@@ -3561,7 +3468,6 @@ function aimAt(p) {
 // lanzador y soltar ahí. Y si hay dos dedos en la pantalla a la vez (un toque
 // sin querer), ese gesto no dispara.
 const onLauncher = (p) => hitsLauncher(LAUNCHER, p, R);
-const TAP_MAX_MS = 400; // más que esto es una pulsación larga y no cambia la bola
 let downOnLauncher = false;
 let downAt = 0;
 let downPos = null; // dónde empezó el gesto, para saber cuánto se ha arrastrado
@@ -3657,7 +3563,7 @@ canvas.addEventListener('pointerup', (e) => {
       // un toque rápido y quieto solo apunta: evita disparos al rozar la pantalla sin querer
       if (deliberate) shoot();
     }
-  } else if (g.wasOnLauncher && onLauncher(p) && performance.now() - downAt < TAP_MAX_MS) {
+  } else if (g.wasOnLauncher && onLauncher(p)) {
     swap();
   } else if (!g.wasOnLauncher && !onLauncher(p) && e.pointerType === 'mouse') {
     // sin pulsación previa registrada (ratón que entra pulsado): disparo normal
@@ -3669,7 +3575,11 @@ canvas.addEventListener('pointerup', (e) => {
 // Si el sistema corta el gesto (llamada, gesto del navegador…), no se dispara.
 canvas.addEventListener('pointercancel', (e) => endGesture(e));
 
-// La pulsación larga (que en móvil lanza el menú contextual) no hace nada.
+// Mantener el dedo pulsado no debe hacer nada: sin esto, el navegador del
+// móvil detecta una pulsación larga (para el menú contextual o seleccionar) y
+// vibra. Se anula el gesto táctil del navegador; los eventos `pointer*` con los
+// que se juega siguen llegando igual.
+canvas.addEventListener('touchstart', (e) => e.preventDefault(), { passive: false });
 canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 
 window.addEventListener('keydown', (e) => {
@@ -3712,7 +3622,7 @@ ui.mute.addEventListener('click', () => {
 });
 
 // Con ?debug en la URL se puede tocar el estado desde la consola del navegador.
-if (new URLSearchParams(location.search).has('debug')) window.bubblePop = { state, startLevel, showMenu, giveSpecial: (kind = ROCKET) => {
+if (new URLSearchParams(location.search).has('debug')) window.bubblePop = { state, startLevel, showMenu, award, giveSpecial: (kind = ROCKET) => {
     state.specials = addSpecial(state.specials, kind);
     updateSpecials(kind);
   } };

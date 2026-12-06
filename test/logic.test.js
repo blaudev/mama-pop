@@ -15,6 +15,7 @@ import {
   nearestEmptyCell,
   simulateShot,
   bottomY,
+  reachesLauncher,
   initialCamera,
   nextCamera,
   matchPreview,
@@ -220,6 +221,17 @@ test('bottomY: borde inferior de la burbuja más baja', () => {
   assert.equal(bottomY(createGrid(4, 4), R), -Infinity);
   const g = gridWithRows(1);
   assert.equal(bottomY(g, R), 2 * R);
+});
+
+test('reachesLauncher: solo se pierde si las burbujas bajan hasta el lanzador', () => {
+  const g = gridWithRows(20); // borde inferior en el mapa: 20 filas
+  const bottom = bottomY(g, R);
+  const launcherTop = 568;
+  // donde antes estaba la línea de peligro (500) ya no pasa nada
+  assert.equal(reachesLauncher(g, bottom - 520, R, launcherTop), false);
+  assert.equal(reachesLauncher(g, bottom - launcherTop, R, launcherTop), false, 'justo tocando, aún no');
+  assert.equal(reachesLauncher(g, bottom - launcherTop - 1, R, launcherTop), true);
+  assert.equal(reachesLauncher(createGrid(4, 4), 0, R, launcherTop), false, 'sin burbujas');
 });
 
 test('initialCamera deja el borde inferior del mapa en la línea de frente', () => {

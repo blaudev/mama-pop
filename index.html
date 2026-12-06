@@ -11,7 +11,7 @@
     <link rel="stylesheet" href="styles.css" />
     <!-- Instalable como app (PWA): manifiesto, icono para iOS y service worker para jugar sin conexión -->
     <link rel="manifest" href="manifest.webmanifest" />
-    <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
+    <link rel="apple-touch-icon" href="icons/mama-180.png" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="Mama Pop" />
@@ -41,33 +41,52 @@
         <nav class="specials" aria-label="Bolas especiales">
           <button id="special-rocket" class="special rocket" type="button" aria-pressed="false" aria-label="Cohete: quedan 0" disabled>
             <span class="fill" aria-hidden="true"></span>
-            <svg class="icon" viewBox="0 0 40 60" aria-hidden="true">
-              <path d="M9 34 L2 50 L10 47 Z" fill="#e5484d" />
-              <path d="M31 34 L38 50 L30 47 Z" fill="#e5484d" />
-              <path d="M20 2 C 30 12, 32 26, 31 46 L 9 46 C 8 26, 10 12, 20 2 Z" fill="#f4ecdf" stroke="#7a5418" stroke-width="1.5" />
-              <path d="M20 2 C 25.5 7.5, 28.3 13, 29.4 18 L 10.6 18 C 11.7 13, 14.5 7.5, 20 2 Z" fill="#e5484d" />
-              <circle cx="20" cy="28" r="5.5" fill="#2a8fc4" stroke="#c9953c" stroke-width="2" />
-              <path d="M13 46 h14 l-2 5 h-10 Z" fill="#5a6470" />
-              <path class="flame" d="M14 52 C 14 56, 20 60, 20 60 C 20 60, 26 56, 26 52 Z" fill="#ff8a1f" />
-            </svg>
+            <!-- el animal de la zona; lo pone game.js al empezar cada nivel -->
+            <span id="rocket-art" class="icon hero" aria-hidden="true"></span>
             <span id="rocket-count" class="count">0</span>
             <span id="rocket-charge" class="charge" aria-hidden="true">0/10</span>
           </button>
-          <button id="special-mine" class="special" type="button" aria-pressed="false" aria-label="Mina: quedan 0" disabled>
-            <svg class="icon" viewBox="0 0 96 96" aria-hidden="true">
-              <g stroke="#c9953c" stroke-width="8" stroke-linecap="round">
-                <path d="M48 8v14M48 74v14M8 48h14M74 48h14M20 20l10 10M66 66l10 10M76 20l-10 10M30 66l-10 10" />
+          <button id="special-mine" class="special mine" type="button" aria-pressed="false" aria-label="Mina: quedan 0" disabled>
+            <svg class="icon" viewBox="0 0 100 100" aria-hidden="true">
+              <defs>
+                <radialGradient id="mine-shine" cx="0.35" cy="0.3"><stop offset="0" stop-color="#8a5ab8" stop-opacity="0.9" /><stop offset="1" stop-color="#2b1838" stop-opacity="0" /></radialGradient>
+              </defs>
+              <path d="M60 30 Q 64 20 66 22" stroke="#2a1206" stroke-width="5" fill="none" stroke-linecap="round" />
+              <path d="M60 30 Q 64 20 66 22" stroke="#d9b46a" stroke-width="2.5" fill="none" stroke-linecap="round" />
+              <g class="fuse"><path d="M66 12 L68 19 L75 20 L69 24 L71 31 L66 26 L60 30 L62 23 L57 19 L64 19 Z" fill="#fff04a" stroke="#ff8a2e" stroke-width="1.5" /></g>
+              <g fill="#ff8a2e" stroke="#2a1206" stroke-width="3" stroke-linejoin="round">
+                <path d="M50 22 L55 30 L45 30 Z" /><path d="M78 56 L70 61 L70 51 Z" /><path d="M50 90 L45 82 L55 82 Z" /><path d="M22 56 L30 51 L30 61 Z" />
+                <path d="M30 34 L37 39 L33 43 Z" /><path d="M70 78 L63 73 L67 69 Z" /><path d="M30 78 L33 69 L37 73 Z" />
               </g>
-              <circle cx="48" cy="48" r="28" fill="#1f3550" stroke="#0b1a2c" stroke-width="3" />
-              <circle class="light" cx="48" cy="38" r="7" fill="#ff4a4a" />
+              <circle cx="50" cy="56" r="24" fill="#2b1838" stroke="#2a1206" stroke-width="3.5" />
+              <circle cx="50" cy="56" r="24" fill="url(#mine-shine)" />
+              <ellipse cx="41" cy="46" rx="8" ry="5" fill="#fff" opacity="0.8" transform="rotate(-30 41 46)" />
+              <circle cx="58" cy="64" r="5" fill="#ff3b45" stroke="#2a1206" stroke-width="2" />
             </svg>
             <span id="mine-count" class="count">0</span>
           </button>
-          <button id="special-rainbow" class="special" type="button" aria-pressed="false" aria-label="Perla arcoíris: quedan 0" disabled>
-            <span class="icon rainbow"></span>
+          <button id="special-rainbow" class="special rainbow" type="button" aria-pressed="false" aria-label="Perla arcoíris: quedan 0" disabled>
+            <svg class="icon" viewBox="0 0 100 100" aria-hidden="true">
+              <defs>
+                <clipPath id="rainbow-pearl"><circle cx="50" cy="52" r="25" /></clipPath>
+                <radialGradient id="rainbow-shine" cx="0.35" cy="0.3"><stop offset="0" stop-color="#fff" stop-opacity="0.95" /><stop offset="0.35" stop-color="#fff" stop-opacity="0.2" /><stop offset="1" stop-color="#fff" stop-opacity="0" /></radialGradient>
+              </defs>
+              <g clip-path="url(#rainbow-pearl)">
+                <rect x="20" y="22" width="60" height="10" fill="#ff3b45" /><rect x="20" y="32" width="60" height="9" fill="#ff8a2e" /><rect x="20" y="41" width="60" height="9" fill="#fff04a" />
+                <rect x="20" y="50" width="60" height="9" fill="#4effa8" /><rect x="20" y="59" width="60" height="9" fill="#4fc0ff" /><rect x="20" y="68" width="60" height="12" fill="#b072ff" />
+                <circle cx="50" cy="52" r="25" fill="url(#rainbow-shine)" />
+              </g>
+              <circle cx="50" cy="52" r="25" fill="none" stroke="#2a1206" stroke-width="3.5" />
+              <ellipse cx="41" cy="41" rx="8" ry="4.5" fill="#fff" opacity="0.9" transform="rotate(-30 41 41)" />
+              <path class="twinkle" d="M78 22 l2.5 6 6 2.5 -6 2.5 -2.5 6 -2.5 -6 -6 -2.5 6 -2.5 Z" fill="#fff" />
+              <path class="twinkle" d="M20 70 l2 4.5 4.5 2 -4.5 2 -2 4.5 -2 -4.5 -4.5 -2 4.5 -2 Z" fill="#fff" />
+              <path class="twinkle" d="M82 74 l1.6 3.6 3.6 1.6 -3.6 1.6 -1.6 3.6 -1.6 -3.6 -3.6 -1.6 3.6 -1.6 Z" fill="#fff" />
+            </svg>
             <span id="rainbow-count" class="count">0</span>
           </button>
         </nav>
+
+        <div id="prize" class="prize-layer" aria-hidden="true"></div>
 
         <div id="overlay" class="overlay">
           <div class="card">
@@ -76,7 +95,7 @@
             <ul id="overlay-help" class="help">
               <li><b>Ratón</b>: apuntar y clic para disparar · <b>Dedo</b>: arrastra o mantén y suelta para disparar</li>
               <li><b>Tocar la burbuja</b> del lanzador: girar y cambiar</li>
-              <li><b>← →</b> apuntar · <b>Espacio</b> disparar · <b>C</b> cambiar · <b>R</b> / <b>M</b> / <b>A</b> cohete, mina, arcoíris</li>
+              <li><b>← →</b> apuntar · <b>Espacio</b> disparar · <b>C</b> cambiar · <b>R</b> / <b>M</b> / <b>A</b> animal, mina, arcoíris</li>
             </ul>
             <div id="overlay-levels" class="levels"></div>
             <div id="overlay-actions" class="actions"></div>
