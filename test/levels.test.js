@@ -22,7 +22,7 @@ import {
   queenValue,
 } from '../src/logic.js';
 import { playLevel, mulberry32 } from '../tools/bot.js';
-import { singlesRatio, MIN_ROWS, LEVEL_PLAN, LONELY_TOLERANCE, SPECIAL_WEIGHT, NEW_IN_ZONE, specialKindOf, specialsPool, specialKinds, placeSpecials } from '../tools/generate-maps.js';
+import { singlesRatio, MIN_ROWS, LEVEL_PLAN, LONELY_TOLERANCE, SPECIAL_WEIGHT, NEW_IN_THEME, specialKindOf, specialsPool, specialKinds, placeSpecials } from '../tools/generate-maps.js';
 import {
   BOARD,
   COLOR_KEYS,
@@ -106,29 +106,33 @@ test('especiales: ninguna en los niveles 1 y 2; del 3 al 6 un solo tipo, que va 
   for (let i = 3; i < 10; i++) assert.ok(avg(i) > avg(i - 1), `nivel ${i + 1}: ${avg(i).toFixed(1)} ≤ ${avg(i - 1).toFixed(1)}`);
 });
 
-test('especiales de cada temática: anclas, de dos golpes y bicolores, más las que estrenan su zona y las anteriores', () => {
+test('especiales de cada temática: anclas, de dos golpes y bicolores, más una nueva por animal del 2.º al 13.º', () => {
   assert.deepEqual(specialsPool('tortuga'), ['anchor', 'shell', 'bicolor']);
-  assert.deepEqual(specialsPool('payaso'), ['star', 'plus', 'anchor', 'shell', 'bicolor'], 'el mar tropical estrena la estrella y la +1, y van las primeras');
-  assert.deepEqual(specialsPool('cocodrilo'), ['urchin', 'stone', 'anchor', 'shell', 'bicolor', 'star', 'plus']);
-  assert.deepEqual(specialsPool('espada'), ['jelly', 'puffer', 'anchor', 'shell', 'bicolor', 'star', 'plus', 'urchin', 'stone', 'chameleon', 'ghost']);
-  assert.deepEqual(specialsPool('rape').slice(0, 1), ['lock'], 'la fosa estrena el candado');
-  assert.equal(specialsPool('dragon').length, 15, 'en el volcán, todas');
-  // las 8 nuevas, de las más fáciles a las más difíciles, cada una en una zona a partir del mar tropical
-  const debut = Object.values(NEW_IN_ZONE).flat();
-  for (const [a, b] of [['plus', 'stone'], ['stone', 'ghost'], ['ghost', 'puffer'], ['puffer', 'minus'], ['minus', 'coral'], ['coral', 'lock'], ['lock', 'queen']]) {
+  assert.deepEqual(specialsPool('pulpo'), ['plus', 'anchor', 'shell', 'bicolor'], 'el pulpo estrena la +1, y va la primera');
+  assert.deepEqual(specialsPool('caballito'), ['star', 'anchor', 'shell', 'bicolor', 'plus']);
+  assert.equal(specialsPool('arquero').length, 15, 'en el animal 13 ya han salido todas');
+  assert.equal(specialsPool('dragon').length, 15);
+  // del animal 2 al 13, cada uno estrena una distinta; del 14 en adelante, ninguna
+  const order = THEMES.map((t) => t.key);
+  assert.deepEqual(Object.keys(NEW_IN_THEME), order.slice(1, 13));
+  assert.equal(new Set(Object.values(NEW_IN_THEME)).size, 12);
+  // de las más fáciles a las más difíciles
+  const debut = Object.values(NEW_IN_THEME);
+  for (const [a, b] of [['plus', 'stone'], ['stone', 'ghost'], ['ghost', 'minus'], ['minus', 'coral'], ['coral', 'lock'], ['lock', 'queen']]) {
     assert.ok(debut.indexOf(a) < debut.indexOf(b), `${a} antes que ${b}`);
   }
-  // la zona que estrena alguna la pone en su primer nivel con especiales (y la segunda, en el siguiente)
-  for (const key of ['payaso', 'loro', 'cocodrilo', 'nutria', 'delfin', 'espada', 'pinguino', 'rape', 'tubicola']) {
-    assert.deepEqual(specialKinds(key, 2), [specialsPool(key)[0]], key);
-    if (NEW_IN_ZONE[THEMES.find((t) => t.key === key).group].length > 1) assert.deepEqual(specialKinds(key, 3), [specialsPool(key)[1]], key);
-  }
-  // y ninguna sale antes de su zona
-  const order = THEMES.map((t) => t.key);
+  // el animal que estrena una la pone en su primer nivel con especiales (el 3)
+  for (const [key, kind] of Object.entries(NEW_IN_THEME)) assert.deepEqual(specialKinds(key, 2), [kind], key);
+  // y ninguna sale antes de su animal
   for (const level of LEVELS) {
     const kinds = Object.keys(specialsIn(level.map));
     assert.ok(kinds.every((kind) => specialsPool(order[level.theme]).includes(kind)), `${level.name}: ${kinds}`);
   }
+});
+
+test('más especiales que antes: del 6 % de las burbujas en el nivel 3 al 16 % en el 10', () => {
+  assert.equal(LEVEL_PLAN[2].specials, 0.06);
+  assert.equal(LEVEL_PLAN[9].specials, 0.16);
 });
 
 test('parseMap lee estrellas de mar (1-6), erizos (x), camaleones (A C E F H I) y medusas (J K L M N Q)', () => {

@@ -2585,11 +2585,9 @@ function settle() {
     const index = state.levelIndex;
     const budget = LEVELS[index].shots;
     const stars = starsFor(shotsUsed(), budget);
-    const hadChallenge = challengeFor(state.progress, themeOf(index)) != null;
     // se apuntan también los disparos: la mejor jugada de cada nivel es la que repite el Reto
     state.progress = recordWin(state.progress, index, stars, { shots: shotsUsed() });
     store.set(PROGRESS_KEY, serializeProgress(state.progress));
-    const newChallenge = !hadChallenge && challengeFor(state.progress, themeOf(index)) != null;
     state.mode = 'cleared';
     state.inLevel = false;
     sfx.win();
@@ -2598,6 +2596,8 @@ function settle() {
     const isLast = index === LEVELS.length - 1;
     const t = themeOf(index);
     const endsTheme = LEVELS[index].number === LEVELS_PER_THEME;
+    // al acabar el animal (el nivel 10), si tiene Reto, se ofrece antes de pasar al siguiente
+    const challenge = endsTheme ? challengeFor(state.progress, t) : null;
     setTimeout(() => {
       if (state.mode !== 'cleared' || state.levelIndex !== index) return; // ya se ha ido a otra pantalla
       showOverlay({
@@ -2606,8 +2606,9 @@ function settle() {
           `<span class="big-stars" aria-label="${stars} de 3 estrellas">${starText(stars)}</span>` +
           `<strong>${Math.max(0, shotsUsed())}</strong> ${shotsUsed() === 1 ? 'disparo' : 'disparos'} · <strong>${state.score}</strong> puntos` +
           `<br><span class="muted">3 estrellas con ${shotsForStars(3, budget)} disparos o menos</span>` +
-          (newChallenge ? `<br><span class="challenge-note">${TROPHY} ¡Nuevo Reto en el camino de ${esc(THEMES[t].name)}!</span>` : ''),
+          (challenge ? `<br><span class="challenge-note">${TROPHY} Reto: repite «${esc(LEVELS[challenge.index].name)}» con ${challenge.limit} disparos, menos que tu mejor jugada</span>` : ''),
         actions: [
+          ...(challenge ? [{ label: 'Jugar el Reto', onClick: () => startChallenge(t) }] : []),
           ...(isLast
             ? []
             : endsTheme

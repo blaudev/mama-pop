@@ -61,14 +61,14 @@ const SEEDS = 8; // partidas del bot por mapa para fijar el límite
 export const LEVEL_PLAN = [
   { colors: 2, lonely: 0.04, size: 0.45, specials: 0, kinds: 0 }, //    1: dos colores, corto y sencillo
   { colors: 3, lonely: 0.03, size: 0.55, specials: 0, kinds: 0 }, //    2: tres colores, casi todas con pareja
-  { colors: 3, lonely: 0.12, size: 0.6, specials: 0.04, kinds: 1 }, //  3: tres colores con menos parejas; estrena especiales
-  { colors: 3, lonely: 0.12, size: 1.2, specials: 0.05, kinds: 1 }, //  4: como el 3, pero el doble de burbujas
-  { colors: 4, lonely: 0.13, size: 1.26, specials: 0.06, kinds: 1 }, // 5
-  { colors: 4, lonely: 0.14, size: 1.32, specials: 0.07, kinds: 1 }, // 6
-  { colors: 4, lonely: 0.16, size: 1.38, specials: 0.08, kinds: 2 }, // 7: empiezan las mezclas
-  { colors: 5, lonely: 0.17, size: 1.44, specials: 0.09, kinds: 2 }, // 8
-  { colors: 5, lonely: 0.18, size: 1.5, specials: 0.1, kinds: 3 }, //   9: los colores menos uno y bastantes burbujas
-  { colors: 6, lonely: 0.25, size: 1.7, specials: 0.12, kinds: 4 }, //  10: los 6 colores, largo y con bastantes sueltas
+  { colors: 3, lonely: 0.12, size: 0.6, specials: 0.06, kinds: 1 }, //  3: tres colores con menos parejas; estrena especiales
+  { colors: 3, lonely: 0.12, size: 1.2, specials: 0.07, kinds: 1 }, //  4: como el 3, pero el doble de burbujas
+  { colors: 4, lonely: 0.13, size: 1.26, specials: 0.08, kinds: 1 }, // 5
+  { colors: 4, lonely: 0.14, size: 1.32, specials: 0.09, kinds: 1 }, // 6
+  { colors: 4, lonely: 0.16, size: 1.38, specials: 0.11, kinds: 2 }, // 7: empiezan las mezclas
+  { colors: 5, lonely: 0.17, size: 1.44, specials: 0.12, kinds: 2 }, // 8
+  { colors: 5, lonely: 0.18, size: 1.5, specials: 0.14, kinds: 3 }, //   9: los colores menos uno y bastantes burbujas
+  { colors: 6, lonely: 0.25, size: 1.7, specials: 0.16, kinds: 4 }, //  10: los 6 colores, largo y con bastantes sueltas
 ];
 
 /** Cuánto se puede apartar un mapa de su `lonely` (en test/levels.test.js, un poco más). */
@@ -85,8 +85,8 @@ export const targetBubbles = (k, d) => Math.round(LEVEL_PLAN[k].size * baseBubbl
 
 /**
  * Tipos de burbujas especiales del mapa y su letra (o letras) en los mapas.
- * Las tres primeras salen desde la primera temática; las demás, desde la zona
- * que las estrena (NEW_IN_ZONE). El candado va con su llave: las letras de las
+ * Las tres primeras salen desde la primera temática; las demás, desde el
+ * animal que las estrena (NEW_IN_THEME). El candado va con su llave: las letras de las
  * dos cuentan como el tipo `lock`.
  */
 export const SPECIAL_KEYS = {
@@ -111,35 +111,46 @@ export const SPECIAL_KEYS = {
 export const specialKindOf = (ch) => Object.keys(SPECIAL_KEYS).find((kind) => SPECIAL_KEYS[kind].includes(ch)) ?? null;
 
 /**
- * Las burbujas especiales que estrena cada zona (por su nombre en ZONES de
- * src/levels.js), de las más fáciles a las más difíciles: la +1 y la estrella
- * ayudan; la piedra, la transparente y el pez globo cambian cómo se apunta; la
- * −1 y el coral castigan; el candado pide ir antes a por la llave y la reina,
- * guardarla para el mejor momento.
+ * La burbuja especial que estrena cada animal (por su clave en THEMES), del
+ * 2.º al 13.º: una por animal, de las más fáciles a las más difíciles, para
+ * que desde el principio se vea algo nuevo a menudo. La +1 y la estrella
+ * ayudan; la medusa y la piedra cambian lo que hay que romper; el erizo, la
+ * transparente y el pez globo cambian cómo se apunta; el camaleón y la −1
+ * piden atención; el coral castiga; el candado pide ir antes a por la llave y
+ * la reina, guardarla para el mejor momento. Algunas van con su animal (la
+ * medusa, el pez globo).
  */
-export const NEW_IN_ZONE = {
-  'Mar tropical': ['star', 'plus'],
-  Manglar: ['urchin', 'stone'],
-  'Bosque de kelp': ['chameleon', 'ghost'],
-  'Mar abierto': ['jelly', 'puffer'],
-  'Mar helado': ['minus', 'coral'],
-  'La fosa': ['lock'],
-  'Volcán submarino': ['queen'],
+export const NEW_IN_THEME = {
+  pulpo: 'plus',
+  caballito: 'star',
+  medusa: 'jelly',
+  ballena: 'stone',
+  payaso: 'urchin',
+  cangrejo: 'ghost',
+  globo: 'puffer',
+  loro: 'chameleon',
+  angel: 'minus',
+  cocodrilo: 'coral',
+  manati: 'lock',
+  arquero: 'queen',
 };
 
 /**
  * Tipos de especiales que puede llevar una temática: anclas, de dos golpes y
- * bicolores, más las que han estrenado su zona y las anteriores. En la zona
- * que estrena alguna, esas van las primeras.
+ * bicolores, más las que han estrenado ella y las anteriores. La que estrena
+ * ella va la primera.
  */
 export function specialsPool(themeKey) {
   const t = THEMES.findIndex((theme) => theme.key === themeKey);
   if (t === -1) throw new Error(`No existe la temática ${themeKey}`);
-  const zones = [...new Set(THEMES.slice(0, t + 1).map((theme) => theme.group))];
-  const pool = ['anchor', 'shell', 'bicolor', ...zones.flatMap((z) => NEW_IN_ZONE[z] ?? [])];
-  const fresh = NEW_IN_ZONE[THEMES[t].group] ?? [];
+  const debuts = THEMES.slice(0, t + 1).map((theme) => NEW_IN_THEME[theme.key]).filter(Boolean);
+  const pool = ['anchor', 'shell', 'bicolor', ...debuts];
+  const fresh = freshIn(themeKey);
   return [...fresh, ...pool.filter((kind) => !fresh.includes(kind))];
 }
+
+/** Lo que estrena la temática: su especial nueva, o nada. */
+const freshIn = (themeKey) => (NEW_IN_THEME[themeKey] ? [NEW_IN_THEME[themeKey]] : []);
 
 /**
  * Tipos de especiales del nivel `k` (0…9) de una temática. Los primeros
@@ -154,7 +165,7 @@ export function specialKinds(themeKey, k) {
   if (!kinds) return [];
   const pool = specialsPool(themeKey);
   const t = THEMES.findIndex((theme) => theme.key === themeKey);
-  const fresh = NEW_IN_ZONE[THEMES[t].group] ?? [];
+  const fresh = freshIn(themeKey);
   const rest = pool.slice(fresh.length);
   const shift = rest.length ? t % rest.length : 0;
   const order = [...fresh, ...rest.slice(shift), ...rest.slice(0, shift)];
