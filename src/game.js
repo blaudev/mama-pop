@@ -1,6 +1,8 @@
 import {
   placeBubble,
-  isEmpty,
+  isCleared,
+  cloneGrid,
+  neighbors,
   colorsInView,
   bubblesLeft,
   cellCenter,
@@ -15,13 +17,6 @@ import {
   nextCamera,
   ROCKET,
   ROCKET_REACH,
-  SUPER_ROCKET,
-  SUPER_ROCKET_REACH,
-  SUPER_CHARGE,
-  chargeRocket,
-  normalizeCharge,
-  armRocket,
-  loseSuper,
   rocketPath,
   fireRocket,
   addSpecial,
@@ -31,39 +26,56 @@ import {
   MINE,
   RAINBOW,
   SPECIALS,
-  mineTargets,
   placeMine,
   rainbowColor,
   placeRainbow,
-  earnedSpecials,
+  advanceProgress,
+  normalizeProgress,
+  GOALS,
+  SPECIALS_MAX,
   isAnchor,
   anchorDir,
   isBicolor,
   isShell,
   shellValue,
   colorsOf,
-  anchorsTouching,
-  anchorBlast,
-  rotateAnchors,
   visibleRows,
   isStar,
   isUrchin,
   isChameleon,
   isJelly,
-  rotateChameleons,
+  endTurn,
   STAR_BONUS,
   starValue,
   URCHIN,
   chameleonValue,
   jellyValue,
+  PLUS,
+  MINUS,
+  GHOST,
+  STONE,
+  isPlus,
+  isMinus,
+  isGhost,
+  isStone,
+  isCoral,
+  isPuffer,
+  isLock,
+  isKey,
+  isQueen,
+  coralValue,
+  pufferValue,
+  lockValue,
+  keyValue,
+  queenValue,
 } from './logic.js';
 import { launcherLayout, launcherPositions, hitsLauncher, inCancelZone, readyToShoot, CURRENT_SCALE } from './launcher.js';
-import { BOARD, LEVELS, THEMES, LEVELS_PER_THEME, themeOf, themeProgress, isDevHost, parseMap, starsFor, shotsForStars, loadProgress, serializeProgress, recordWin, ZONE_ART, ZONE_SCENES } from './levels.js';
+import { BOARD, LEVELS, THEMES, LEVELS_PER_THEME, themeOf, themeProgress, isDevHost, parseMap, starsFor, shotsForStars, loadProgress, serializeProgress, recordWin, challengeFor, recordChallenge, ZONE_ART, ZONE_SCENES } from './levels.js';
 import { THEME_ART, animalSvg } from './animals.js';
 import { startDiveSea, divePos, divePath, mix } from './dive.js';
 import { DEDICATION, MOM_SVG, CLOUD_SVG, HANDSOME_SVG, WINE_SVG } from './dedication.js';
 import { isDeliberateShot } from './input.js';
-import { celebrate, animalArt, artTop, prizeTitle, CROWN_SVG } from './prize.js';
+import { celebrate, animalArt, prizeTitle } from './prize.js';
 
 // los dibujos de los animales nuevos están en src/zones/
 Object.assign(THEME_ART, ZONE_ART);
@@ -375,18 +387,18 @@ const sfx = (() => {
     },
     /**
      * ¡Premio de cohete! Arpegio rapidísimo que sube, acorde de «ta-chán» con
-     * coro y lluvia de monedas. El supercohete, una octava más y más largo.
+     * coro y lluvia de monedas.
      */
-    prize: (sup = false) => {
-      const steps = sup ? [0, 2, 4, 5, 7, 9, 10, 12, 14, 15] : [0, 2, 4, 5, 7, 9, 10];
+    prize: () => {
+      const steps = [0, 2, 4, 5, 7, 9, 10];
       steps.forEach((n, i) => tone(note(n), { type: 'square', vol: 0.045, decay: 0.08, delay: i * 0.04, lp: 4200, reverb: 0.3 }));
       const at = steps.length * 0.04 + 0.02;
-      (sup ? [10, 12, 14, 15] : [5, 7, 9, 10]).forEach((n) => {
-        for (const d of [-9, 9]) tone(note(n) / 2, { type: 'sawtooth', vol: 0.03, attack: 0.02, decay: sup ? 1.3 : 0.9, delay: at, lp: 3200, detune: d, reverb: 0.7 });
+      [5, 7, 9, 10].forEach((n) => {
+        for (const d of [-9, 9]) tone(note(n) / 2, { type: 'sawtooth', vol: 0.03, attack: 0.02, decay: 0.9, delay: at, lp: 3200, detune: d, reverb: 0.7 });
         fm(note(n), { ratio: 2, index: 1.5, vol: 0.05, decay: 0.8, delay: at });
       });
       hiss({ from: 6000, to: 9000, dur: 0.6, vol: 0.035, delay: at, q: 0.7, reverb: 0.8 });
-      for (let i = 0; i < (sup ? 12 : 7); i++) coin(at + 0.12 + i * 0.09, 0.05 + Math.random() * 0.02, 1975 * 2 ** ((i % 3) / 12));
+      for (let i = 0; i < 7; i++) coin(at + 0.12 + i * 0.09, 0.05 + Math.random() * 0.02, 1975 * 2 ** ((i % 3) / 12));
     },
     /** El premio entra en su botón: «shlup» y moneda. */
     store: () => {
@@ -480,10 +492,20 @@ const SMOKE_TONE = { base: '#d9e4ef', light: '#ffffff', dark: '#7d8fa3' };
 const SHELL_TONE = { base: '#7c6bb8', light: '#efe6ff', dark: '#2f2560' };
 // Erizo: morado oscuro con pinchos.
 const URCHIN_TONE = { base: '#5a2f6e', light: '#c79be0', dark: '#24102e' };
+// +1: verde esmeralda, más hondo que la perla verde; −1: rojo vino, más oscuro que la roja.
+const PLUS_TONE = { base: '#15a85a', light: '#a8ffc8', dark: '#05502a' };
+const MINUS_TONE = { base: '#b0122e', light: '#ff9aa8', dark: '#4a0010' };
+// Transparente: cristal casi invisible; piedra: gris roca.
+const GHOST_TONE = { base: '#cfefff', light: '#ffffff', dark: '#7fb4d6' };
+const STONE_TONE = { base: '#8a8f98', light: '#d8dbe0', dark: '#3c4048' };
 function toneOf(v) {
   if (isAnchor(v)) return ANCHOR_TONE;
   if (isShell(v)) return SHELL_TONE;
   if (isUrchin(v)) return URCHIN_TONE;
+  if (isPlus(v)) return PLUS_TONE;
+  if (isMinus(v)) return MINUS_TONE;
+  if (isGhost(v)) return GHOST_TONE;
+  if (isStone(v)) return STONE_TONE;
   return COLORS[colorsOf(v)[0]];
 }
 
@@ -657,6 +679,318 @@ const urchinSprite = (() => {
   return c;
 })();
 
+/** Lienzo para un sprite de burbuja: devuelve { c, g, cx, r } (g ya escalado a DPR). */
+function spriteCanvas() {
+  const size = Math.ceil((R * 2 + 4) * DPR);
+  const c = document.createElement('canvas');
+  c.width = c.height = size;
+  const g = c.getContext('2d');
+  g.scale(DPR, DPR);
+  return { c, g, cx: R + 2, r: R - BUBBLE_GAP };
+}
+
+/**
+ * +1 y −1: caramelo liso de su tono (como las perlas, con su brillo en media
+ * luna y su sombra) con el número en blanco y un borde dorado (+1) u oscuro (−1).
+ */
+function badgeSprite(tone, text, rim) {
+  const { c, g, cx, r } = spriteCanvas();
+  const body = g.createLinearGradient(0, cx - r, 0, cx + r);
+  body.addColorStop(0, tone.base);
+  body.addColorStop(0.7, tone.base);
+  body.addColorStop(1, tone.dark);
+  g.save();
+  g.beginPath();
+  g.arc(cx, cx, r, 0, Math.PI * 2);
+  g.fillStyle = body;
+  g.fill();
+  g.clip();
+  g.fillStyle = 'rgba(255,255,255,0.7)';
+  g.beginPath();
+  g.ellipse(cx - r * 0.3, cx - r * 0.5, r * 0.38, r * 0.16, -0.5, 0, Math.PI * 2);
+  g.fill();
+  g.restore();
+  g.lineWidth = 2.2;
+  g.strokeStyle = rim;
+  g.beginPath();
+  g.arc(cx, cx, r - 1.1, 0, Math.PI * 2);
+  g.stroke();
+  g.font = `800 ${Math.round(r * 1.05)}px "Baloo 2", system-ui, sans-serif`;
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.lineJoin = 'round';
+  g.lineWidth = 3.4;
+  g.strokeStyle = hexA(tone.dark, 0.95);
+  g.strokeText(text, cx, cx + r * 0.1);
+  g.fillStyle = '#ffffff';
+  g.fillText(text, cx, cx + r * 0.1);
+  return c;
+}
+const plusSprite = badgeSprite(PLUS_TONE, '+1', '#ffd27a');
+const minusSprite = badgeSprite(MINUS_TONE, '−1', '#2a0008');
+
+/** Transparente: pompa de cristal casi invisible, con un borde fino, un brillo y un reflejo de colores. */
+const ghostSprite = (() => {
+  const { c, g, cx, r } = spriteCanvas();
+  const body = g.createRadialGradient(cx, cx, r * 0.55, cx, cx, r);
+  body.addColorStop(0, 'rgba(220,245,255,0.04)');
+  body.addColorStop(1, 'rgba(220,245,255,0.28)');
+  g.fillStyle = body;
+  g.beginPath();
+  g.arc(cx, cx, r, 0, Math.PI * 2);
+  g.fill();
+  g.lineWidth = 1.6;
+  g.strokeStyle = 'rgba(255,255,255,0.75)';
+  g.stroke();
+  g.lineWidth = 2;
+  g.lineCap = 'round';
+  [['rgba(255,170,230,0.5)', 0.4, 1.2], ['rgba(140,240,255,0.5)', 1.3, 2.1]].forEach(([color, a0, a1]) => {
+    g.strokeStyle = color;
+    g.beginPath();
+    g.arc(cx, cx, r * 0.8, a0, a1);
+    g.stroke();
+  });
+  g.fillStyle = 'rgba(255,255,255,0.85)';
+  g.beginPath();
+  g.ellipse(cx - r * 0.35, cx - r * 0.45, r * 0.25, r * 0.11, -0.6, 0, Math.PI * 2);
+  g.fill();
+  return c;
+})();
+
+/** Piedra: canto rodado gris con motas, una grieta y su brillo, que se lee como algo que no se rompe. */
+const stoneSprite = (() => {
+  const { c, g, cx, r } = spriteCanvas();
+  const body = g.createRadialGradient(cx - r * 0.3, cx - r * 0.35, r * 0.1, cx, cx, r);
+  body.addColorStop(0, STONE_TONE.light);
+  body.addColorStop(0.55, STONE_TONE.base);
+  body.addColorStop(1, STONE_TONE.dark);
+  g.save();
+  g.beginPath();
+  g.arc(cx, cx, r, 0, Math.PI * 2);
+  g.fillStyle = body;
+  g.fill();
+  g.clip();
+  // motas (siempre las mismas, para que no parpadeen)
+  [[-0.4, 0.2, 0.12], [0.3, 0.35, 0.1], [0.45, -0.2, 0.08], [-0.1, 0.55, 0.07], [0.05, -0.05, 0.06]].forEach(([dx, dy, k]) => {
+    g.fillStyle = 'rgba(40,44,52,0.45)';
+    g.beginPath();
+    g.arc(cx + dx * r, cx + dy * r, k * r, 0, Math.PI * 2);
+    g.fill();
+  });
+  g.strokeStyle = 'rgba(30,32,38,0.7)';
+  g.lineWidth = 1.4;
+  g.lineJoin = 'round';
+  g.beginPath();
+  g.moveTo(cx + r * 0.15, cx - r * 0.95);
+  g.lineTo(cx + r * 0.05, cx - r * 0.45);
+  g.lineTo(cx + r * 0.3, cx - r * 0.1);
+  g.lineTo(cx + r * 0.12, cx + r * 0.25);
+  g.stroke();
+  g.fillStyle = 'rgba(255,255,255,0.55)';
+  g.beginPath();
+  g.ellipse(cx - r * 0.38, cx - r * 0.45, r * 0.22, r * 0.1, -0.6, 0, Math.PI * 2);
+  g.fill();
+  g.restore();
+  g.lineWidth = 1.6;
+  g.strokeStyle = '#2b2e35';
+  g.beginPath();
+  g.arc(cx, cx, r - 0.8, 0, Math.PI * 2);
+  g.stroke();
+  return c;
+})();
+
+/** Coral: ramitas de coral blanco rosado que salen de abajo, encima de la perla de su color. */
+function drawCoralMark(ctx, x, y, scale) {
+  const r = (R - BUBBLE_GAP) * scale;
+  const sway = Math.sin(state.time * 1.8 + x * 0.1) * 0.06; // se mece con el agua
+  ctx.save();
+  ctx.translate(x, y + r * 0.62);
+  ctx.rotate(sway);
+  const branch = new Path2D();
+  branch.moveTo(0, 0);
+  branch.lineTo(0, -r * 0.55);
+  branch.lineTo(-r * 0.32, -r * 0.95);
+  branch.moveTo(0, -r * 0.55);
+  branch.lineTo(r * 0.3, -r * 1.0);
+  branch.moveTo(0, -r * 0.3);
+  branch.lineTo(-r * 0.45, -r * 0.5);
+  branch.moveTo(0, -r * 0.2);
+  branch.lineTo(r * 0.45, -r * 0.42);
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  ctx.strokeStyle = 'rgba(90,20,40,0.7)';
+  ctx.lineWidth = 4.6 * scale;
+  ctx.stroke(branch);
+  ctx.strokeStyle = '#ffd6e0';
+  ctx.lineWidth = 2.6 * scale;
+  ctx.stroke(branch);
+  ctx.fillStyle = '#ffffff';
+  for (const [bx, by] of [[-0.32, -0.95], [0.3, -1.0], [-0.45, -0.5], [0.45, -0.42]]) {
+    ctx.beginPath();
+    ctx.arc(bx * r, by * r, 1.6 * scale, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+/** Pez globo: pinchitos blancos alrededor, dos ojos grandes y una boquita, encima de la perla de su color. */
+function drawPufferMark(ctx, x, y, scale) {
+  const r = (R - BUBBLE_GAP) * scale;
+  const puff = 1 + 0.05 * Math.sin(state.time * 4 + x); // respira
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(puff, puff);
+  ctx.fillStyle = '#ffffff';
+  ctx.strokeStyle = 'rgba(20,20,40,0.55)';
+  ctx.lineWidth = 0.8 * scale;
+  for (let i = 0; i < 10; i++) {
+    const a = (i / 10) * Math.PI * 2 + 0.3;
+    ctx.beginPath();
+    ctx.moveTo(Math.cos(a - 0.14) * r * 0.86, Math.sin(a - 0.14) * r * 0.86);
+    ctx.lineTo(Math.cos(a) * r * 1.12, Math.sin(a) * r * 1.12);
+    ctx.lineTo(Math.cos(a + 0.14) * r * 0.86, Math.sin(a + 0.14) * r * 0.86);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+  }
+  for (const dx of [-0.3, 0.3]) {
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.arc(dx * r, -r * 0.12, r * 0.22, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#14122a';
+    ctx.beginPath();
+    ctx.arc(dx * r + r * 0.05, -r * 0.1, r * 0.11, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.strokeStyle = '#14122a';
+  ctx.lineWidth = 1.6 * scale;
+  ctx.beginPath();
+  ctx.arc(0, r * 0.32, r * 0.12, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.restore();
+}
+
+/** Candado: la perla de su color, un poco más oscura, con un candado dorado encima. */
+function drawLockMark(ctx, x, y, scale) {
+  const r = (R - BUBBLE_GAP) * scale;
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.fillStyle = 'rgba(10,16,40,0.28)';
+  ctx.beginPath();
+  ctx.arc(0, 0, r, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.lineCap = 'round';
+  // arco del candado: borde oscuro y dorado encima
+  for (const [w, color] of [[4.6, 'rgba(60,36,0,0.85)'], [2.6, '#ffd27a']]) {
+    ctx.strokeStyle = color;
+    ctx.lineWidth = w * scale;
+    ctx.beginPath();
+    ctx.arc(0, -r * 0.12, r * 0.3, Math.PI, 0);
+    ctx.lineTo(r * 0.3, r * 0.05);
+    ctx.moveTo(-r * 0.3, -r * 0.12);
+    ctx.lineTo(-r * 0.3, r * 0.05);
+    ctx.stroke();
+  }
+  const body = ctx.createLinearGradient(0, 0, 0, r * 0.7);
+  body.addColorStop(0, '#ffe7a3');
+  body.addColorStop(1, '#c9953c');
+  ctx.fillStyle = body;
+  ctx.strokeStyle = 'rgba(60,36,0,0.9)';
+  ctx.lineWidth = 1.4 * scale;
+  ctx.beginPath();
+  ctx.roundRect(-r * 0.46, -r * 0.02, r * 0.92, r * 0.68, r * 0.12);
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = 'rgba(60,36,0,0.9)';
+  ctx.beginPath();
+  ctx.arc(0, r * 0.26, r * 0.09, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillRect(-r * 0.04, r * 0.26, r * 0.08, r * 0.2);
+  ctx.restore();
+}
+
+/** Llave: una llave dorada en diagonal encima de la perla de su color, con un destello. */
+function drawKeyMark(ctx, x, y, scale) {
+  const r = (R - BUBBLE_GAP) * scale;
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(-Math.PI / 4 + Math.sin(state.time * 2.4 + x) * 0.12);
+  const key = new Path2D();
+  key.arc(-r * 0.4, 0, r * 0.26, 0, Math.PI * 2);
+  key.moveTo(-r * 0.14, 0);
+  key.lineTo(r * 0.72, 0);
+  key.moveTo(r * 0.5, 0);
+  key.lineTo(r * 0.5, r * 0.22);
+  key.moveTo(r * 0.68, 0);
+  key.lineTo(r * 0.68, r * 0.26);
+  ctx.lineCap = 'round';
+  ctx.strokeStyle = 'rgba(60,36,0,0.85)';
+  ctx.lineWidth = 4.8 * scale;
+  ctx.stroke(key);
+  ctx.strokeStyle = '#ffd27a';
+  ctx.lineWidth = 2.6 * scale;
+  ctx.stroke(key);
+  const glint = 0.5 + 0.5 * Math.sin(state.time * 5 + x);
+  ctx.fillStyle = `rgba(255,255,255,${0.5 + 0.5 * glint})`;
+  ctx.beginPath();
+  ctx.arc(-r * 0.48, -r * 0.1, 1.5 * scale, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}
+
+/** Perla reina: una corona dorada con tres joyitas encima de la perla de su color. */
+function drawCrownMark(ctx, x, y, scale) {
+  const r = (R - BUBBLE_GAP) * scale;
+  ctx.save();
+  ctx.translate(x, y - r * 0.05);
+  const crown = new Path2D();
+  crown.moveTo(-r * 0.6, r * 0.35);
+  crown.lineTo(-r * 0.66, -r * 0.3);
+  crown.lineTo(-r * 0.3, r * 0.0);
+  crown.lineTo(0, -r * 0.52);
+  crown.lineTo(r * 0.3, r * 0.0);
+  crown.lineTo(r * 0.66, -r * 0.3);
+  crown.lineTo(r * 0.6, r * 0.35);
+  crown.closePath();
+  const gold = ctx.createLinearGradient(0, -r * 0.5, 0, r * 0.35);
+  gold.addColorStop(0, '#fff3b0');
+  gold.addColorStop(1, '#e0a530');
+  ctx.shadowColor = 'rgba(255,220,120,0.9)';
+  ctx.shadowBlur = 6 + 3 * Math.sin(state.time * 3);
+  ctx.fillStyle = gold;
+  ctx.fill(crown);
+  ctx.shadowBlur = 0;
+  ctx.strokeStyle = 'rgba(80,44,0,0.9)';
+  ctx.lineWidth = 1.6 * scale;
+  ctx.lineJoin = 'round';
+  ctx.stroke(crown);
+  ctx.fillStyle = '#ffffff';
+  for (const [jx, jy] of [[-0.66, -0.3], [0, -0.52], [0.66, -0.3]]) {
+    ctx.beginPath();
+    ctx.arc(jx * r, jy * r, 2 * scale, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+/**
+ * Las especiales del mapa que son una perla de su color con un dibujo encima:
+ * su halo (un 'r,g,b'; null = el del camaleón, que da la vuelta a los
+ * colores) y su dibujo.
+ */
+const MARKED = [
+  { is: isStar, halo: '255,214,90', mark: (c, x, y, s) => drawStarfish(c, x, y, s) },
+  { is: isChameleon, halo: null, mark: (c, x, y, s) => drawChameleonMark(c, x, y, s) },
+  { is: isJelly, halo: '110,230,255', mark: (c, x, y, s) => drawJellyMark(c, x, y, s) },
+  { is: isCoral, halo: '255,150,180', mark: (c, x, y, s) => drawCoralMark(c, x, y, s) },
+  { is: isPuffer, halo: '255,236,160', mark: (c, x, y, s) => drawPufferMark(c, x, y, s) },
+  { is: isLock, halo: '201,149,60', mark: (c, x, y, s) => drawLockMark(c, x, y, s) },
+  { is: isKey, halo: '255,214,90', mark: (c, x, y, s) => drawKeyMark(c, x, y, s) },
+  { is: isQueen, halo: '255,244,170', mark: (c, x, y, s) => drawCrownMark(c, x, y, s) },
+];
+
 /** Estrella de mar encima de una perla: cinco brazos de color crema con puntitos. */
 function drawStarfish(ctx, x, y, scale) {
   const r = (R - BUBBLE_GAP) * scale;
@@ -799,18 +1133,29 @@ function drawBubble(ctx, x, y, color, scale = 1, alpha = 1) {
     ctx.globalAlpha = 1;
     return;
   }
-  if (isStar(color) || isChameleon(color) || isJelly(color)) {
+  const marked = MARKED.find((m) => m.is(color));
+  if (marked) {
     // perla de su color con su dibujo encima; el camaleón da un saltito al cambiar de color
     const k = isChameleon(color) ? Math.min(1, (state.time - (state.anchorTurnAt ?? -9)) / ANCHOR_TURN) : 1;
     const sc = scale * (1 + 0.18 * Math.sin(Math.PI * k));
     const ss = (R + 2) * sc;
-    drawHalo(ctx, x, y, sc, isStar(color) ? '255,214,90' : isJelly(color) ? '110,230,255' : null, alpha);
+    drawHalo(ctx, x, y, sc, marked.halo, alpha);
     ctx.save();
     ctx.globalAlpha = alpha;
     ctx.drawImage(sprites[colorsOf(color)[0]], x - ss, y - ss, ss * 2, ss * 2);
-    if (isStar(color)) drawStarfish(ctx, x, y, sc);
-    else if (isChameleon(color)) drawChameleonMark(ctx, x, y, sc);
-    else drawJellyMark(ctx, x, y, sc);
+    marked.mark(ctx, x, y, sc);
+    ctx.restore();
+    return;
+  }
+  if (isPlus(color) || isMinus(color) || isStone(color) || isGhost(color)) {
+    // sin color: +1 y −1 con un halo que late (verde y rojo), la piedra tal cual y
+    // la transparente casi invisible, con un brillo que la recorre
+    const sprite = isPlus(color) ? plusSprite : isMinus(color) ? minusSprite : isStone(color) ? stoneSprite : ghostSprite;
+    if (isPlus(color)) drawHalo(ctx, x, y, scale, '90,255,150', alpha);
+    if (isMinus(color)) drawHalo(ctx, x, y, scale, '255,70,90', alpha);
+    ctx.save();
+    ctx.globalAlpha = alpha * (isGhost(color) ? 0.7 + 0.2 * Math.sin(state.time * 2 + x * 0.07) : 1);
+    ctx.drawImage(sprite, x - s, y - s, s * 2, s * 2);
     ctx.restore();
     return;
   }
@@ -880,7 +1225,6 @@ const ui = {
     [MINE]: { name: 'Mina', btn: document.getElementById('special-mine'), count: document.getElementById('mine-count') },
     [RAINBOW]: { name: 'Perla arcoíris', btn: document.getElementById('special-rainbow'), count: document.getElementById('rainbow-count') },
   },
-  charge: document.getElementById('rocket-charge'), // carga del supercohete en el icono del cohete
   rocketArt: document.getElementById('rocket-art'), // el animal de la zona, que hace de cohete
   overlay: document.getElementById('overlay'),
   title: document.getElementById('overlay-title'),
@@ -891,6 +1235,8 @@ const ui = {
   card: document.querySelector('#overlay .card'),
   screen: document.getElementById('overlay-screen'),
   prize: document.getElementById('prize'), // capa del premio al ganar un cohete
+  fly: document.getElementById('fly'), // capa de los +1 que vuelan a las peceras y del humo al vaciarse
+  stage: document.querySelector('.stage'),
 };
 
 // ── Estado ───────────────────────────────────────────────────────────────
@@ -902,6 +1248,7 @@ const state = {
   score: 0,
   shots: 0, // disparos usados en el mapa actual
   progress: loadProgress(store.get(PROGRESS_KEY, null), store.get(LEGACY_PROGRESS_KEY, null)),
+  challenge: null, // el reto que se juega (ver challengeFor) o null
   current: 0,
   next: 0,
   angle: Math.PI / 2,
@@ -916,8 +1263,8 @@ const state = {
   streak: 0, // disparos seguidos que explotan algo
   history: [], // últimos disparos { color, popped }, para no repetir colores sin sentido
   specials: normalizeSpecials(store.get('specials', null)), // bolas especiales guardadas: { rocket: 2 }; pasan de un mapa a otro
-  armed: null, // especial cargada en el cañón (ROCKET, SUPER_ROCKET, MINE, RAINBOW) o null
-  charge: normalizeCharge(store.get('rocketCharge', null)), // carga del supercohete (0…SUPER_CHARGE-1); pasa de un mapa a otro
+  bowls: normalizeProgress(store.get('bowls', null)), // lo que lleva cada pecera para la siguiente ayuda: { rocket: 7 } (no confundir con progress: las estrellas)
+  armed: null, // especial cargada en el cañón (ROCKET, MINE, RAINBOW) o null
   hover: false, // ratón (o dedo) sobre el lanzador
   hoverK: 0, // transición del hover, de 0 a 1
   aimCache: null,
@@ -965,23 +1312,28 @@ function ensureColorsValid() {
   }
 }
 
-function startLevel(index) {
+/**
+ * Empieza el nivel `index`. Con `challenge` (ver challengeFor) se juega como
+ * reto: con su límite de disparos y sin tocar las estrellas.
+ */
+function startLevel(index, { challenge = null } = {}) {
   state.levelIndex = index;
+  state.challenge = challenge;
   heroImage(heroKey()); // el animal que hace de cohete, cargado antes de que haga falta
-  crownImage();
   state.grid = parseMap(LEVELS[index].map);
   state.startBubbles = bubblesLeft(state.grid);
   state.gridVersion = (state.gridVersion || 0) + 1;
   state.score = 0;
   state.shots = 0;
-  state.bonus = 0; // disparos devueltos por las estrellas de mar
+  state.bonus = 0; // disparos devueltos por las estrellas de mar y las +1, menos los que quitan las −1
+  state.turns = 0; // jugadas hechas (los corales crecen cada CORAL_EVERY)
   state.effects = [];
   state.history = [];
   state.streak = 0;
   state.projectile = null;
   state.aimCache = null;
   state.armed = null; // las guardadas se conservan: pasan de un mapa a otro
-  state.inLevel = true; // hasta terminarlo o perderlo (ver forfeitSuper)
+  state.inLevel = true; // hasta terminarlo, perderlo o salir a los niveles
 
   state.pendingCam = null;
   state.lastLandAt = -Infinity;
@@ -1012,6 +1364,14 @@ const BUBBLE_INTROS = [
   { kind: 'urchin', is: isUrchin, sample: URCHIN, title: '¡Erizo!', text: 'No tiene color: no explota con nada. Rompe lo que lo sujeta para que <strong>caiga</strong>. El animal lanzado y la mina también lo rompen.' },
   { kind: 'chameleon', is: isChameleon, sample: chameleonValue(3), title: '¡Camaleón!', text: 'Después de cada disparo <strong>cambia de color</strong>. Explota con las del color que tenga en ese momento.' },
   { kind: 'jelly', is: isJelly, sample: jellyValue(5), title: '¡Medusa eléctrica!', text: 'Explota con las de su color y su descarga rompe <strong>toda su fila</strong> de lado a lado.' },
+  { kind: 'plus', is: isPlus, sample: PLUS, title: '¡Burbuja +1!', text: 'No tiene color. Si tu bola la toca, se rompe y la bola desaparece, pero <strong>no gastas ese disparo</strong>. Si cae, no da nada.' },
+  { kind: 'stone', is: isStone, sample: STONE, title: '¡Piedra!', text: '<strong>No se rompe nunca</strong>, ni con el animal ni con la mina. Solo cae si se queda colgando, y para ganar no hace falta quitarla.' },
+  { kind: 'ghost', is: isGhost, sample: GHOST, title: '¡Burbuja transparente!', text: 'Tu bola y la mira <strong>la atraviesan</strong> como si no estuviera. Solo sujeta lo que cuelga de ella, y para ganar no hace falta quitarla.' },
+  { kind: 'puffer', is: isPuffer, sample: pufferValue(1), title: '¡Pez globo!', text: 'Explota con las de su color y, al reventar, rompe <strong>todas las que tiene al lado</strong>, sean del color que sean.' },
+  { kind: 'minus', is: isMinus, sample: MINUS, title: '¡Burbuja −1!', text: '¡Cuidado! Si tu bola la toca, se queda pegada y <strong>pierdes un disparo más</strong>. Apunta por otro sitio o haz que caiga.' },
+  { kind: 'coral', is: isCoral, sample: coralValue(3), title: '¡Coral!', text: 'Explota con las de su color, pero si lo dejas, <strong>cada 3 disparos le crece</strong> una burbuja de su color al lado.' },
+  { kind: 'lock', is: (v) => isLock(v) || isKey(v), sample: lockValue(4), title: '¡Candado y llave!', text: 'Los candados no explotan hasta que rompes <strong>la llave</strong>: entonces se abren todos y son burbujas normales.' },
+  { kind: 'queen', is: isQueen, sample: queenValue(2), title: '¡Perla reina!', text: 'Cuando explota, explotan también <strong>todas las de su color</strong> que se ven en la pantalla.' },
 ];
 const SEEN_KEY = 'seen-bubbles';
 
@@ -1054,8 +1414,10 @@ function finishIntro() {
   state.mode = 'playing';
 }
 
-const shotsLeft = () => LEVELS[state.levelIndex].shots + state.bonus - state.shots;
-/** Disparos gastados de verdad (los devueltos por las estrellas de mar no cuentan): los que dan las estrellas del final. */
+/** Límite de disparos del mapa que se juega: el del nivel o, en un reto, el del reto. */
+const shotLimit = () => state.challenge?.limit ?? LEVELS[state.levelIndex].shots;
+const shotsLeft = () => shotLimit() + state.bonus - state.shots;
+/** Disparos gastados de verdad (los devueltos por las estrellas de mar y las +1 no cuentan; los de las −1, sí): los que dan las estrellas del final. */
 const shotsUsed = () => state.shots - state.bonus;
 
 /**
@@ -1090,37 +1452,26 @@ function updateHud() {
 /** Fila de bolas especiales: contadores, cuáles se pueden usar y cuál está cargada. `gained` hace saltar ese icono. */
 function updateSpecials(gained = null) {
   store.set('specials', state.specials);
-  store.set('rocketCharge', state.charge);
   // el cohete es el animal de la zona en la que se juega
   const hero = heroKey();
   if (ui.rocketArt.dataset.key !== hero) {
     ui.rocketArt.dataset.key = hero;
-    ui.rocketArt.innerHTML = animalArt(THEME_ART[hero]) + CROWN_SVG;
+    ui.rocketArt.innerHTML = animalArt(THEME_ART[hero]);
   }
   for (const kind of SPECIALS) {
     const { btn, count } = ui.specials[kind];
     const name = kind === ROCKET ? heroName() : ui.specials[kind].name;
-    const n = state.specials[kind] ?? 0;
-    const armed = state.armed === kind;
-    // el botón del cohete lleva también la mejora del supercohete y la carga que la da
-    const supers = kind === ROCKET ? state.specials[SUPER_ROCKET] ?? 0 : 0;
-    const total = n;
-    const pressed = armed || (kind === ROCKET && state.armed === SUPER_ROCKET);
+    const total = state.specials[kind] ?? 0;
+    const pressed = state.armed === kind;
     count.textContent = total;
     btn.disabled = total === 0 && !pressed;
     btn.setAttribute('aria-pressed', String(pressed));
-    let label = `${name}: ${total === 1 ? 'queda 1' : `quedan ${total}`}`;
-    if (kind === ROCKET) {
-      btn.classList.toggle('super', supers > 0);
-      // con un supercohete guardado, la carga se queda llena hasta que se use
-      const shown = supers ? SUPER_CHARGE : state.charge;
-      btn.style.setProperty('--charge', String(shown / SUPER_CHARGE));
-      ui.charge.textContent = `${shown}/${SUPER_CHARGE}`;
-      if (supers) label += ', sale en súper';
-      label += `. Súper: ${state.charge} de ${SUPER_CHARGE}`;
-    }
-    btn.setAttribute('aria-label', `${label}${pressed ? ', cargado' : ''}`);
-    if (gained === kind || (kind === ROCKET && gained === SUPER_ROCKET)) {
+    const label = `${name}: ${total === 1 ? 'queda 1' : `quedan ${total}`}`;
+    const toNext = total < SPECIALS_MAX ? `, lleva ${state.bowls[kind] ?? 0} de ${GOALS[kind]} para otra` : '';
+    btn.setAttribute('aria-label', `${label}${toNext}${pressed ? ', cargado' : ''}`);
+    // mientras un +1 vuela hacia ella, la pecera espera a que llegue para subir
+    if (!ui.specials[kind].flying) showFill(kind);
+    if (gained === kind) {
       btn.classList.remove('gain');
       void btn.offsetWidth; // reinicia la animación
       btn.classList.add('gain');
@@ -1132,15 +1483,14 @@ function updateSpecials(gained = null) {
 function toggleSpecial(kind) {
   if (!['playing', 'flying', 'scrolling'].includes(state.mode)) return;
   const before = state.armed;
-  // el cohete sale como supercohete si se tiene la mejora
-  state.armed = kind === ROCKET ? armRocket(state.armed, state.specials) : toggleArmed(state.armed, state.specials, kind);
+  state.armed = toggleArmed(state.armed, state.specials, kind);
   if (state.armed !== before) sfx.arm(state.armed != null);
   updateSpecials();
 }
 
 const AWARD_TEXT = { [MINE]: '¡Mina!', [RAINBOW]: '¡Perla arcoíris!' };
-const isRocket = (kind) => kind === ROCKET || kind === SUPER_ROCKET;
-/** El animal de la zona del nivel, que hace de cohete y de supercohete. */
+const isRocket = (kind) => kind === ROCKET;
+/** El animal de la zona del nivel, que hace de cohete. */
 const heroKey = () => THEMES[themeOf(state.levelIndex)].key;
 const heroName = () => THEMES[themeOf(state.levelIndex)].name;
 
@@ -1149,19 +1499,16 @@ function award(kind, i = 0) {
   const before = state.specials[kind] ?? 0;
   state.specials = addSpecial(state.specials, kind);
   if ((state.specials[kind] ?? 0) === before) return; // ya tiene el máximo: no hay premio
-  if (kind === SUPER_ROCKET) state.specials = addSpecial(state.specials, ROCKET); // y un cohete para estrenarlo
   if (isRocket(kind)) {
     // el cohete (el animal) se celebra en grande y vuela a su botón; mientras se ve, no se dispara
     const button = ui.specials[ROCKET].btn;
-    const sup = kind === SUPER_ROCKET;
     celebrate(ui.prize, button, {
-      sup,
-      art: animalArt(THEME_ART[heroKey()]) + (sup ? CROWN_SVG : ''),
-      title: prizeTitle(heroName(), sup),
-      subtitle: sup ? 'Desde ahora sale siempre en súper' : '6 disparos seguidos explotando',
+      art: animalArt(THEME_ART[heroKey()]),
+      title: prizeTitle(heroName()),
+      subtitle: `${GOALS[ROCKET]} disparos seguidos sin fallar`,
       onStart: () => {
         state.celebrating = true;
-        sfx.prize(sup);
+        sfx.prize();
       },
       onFly: () => (state.celebrating = false),
       onArrive: () => {
@@ -1177,6 +1524,136 @@ function award(kind, i = 0) {
   sfx.gain();
 }
 
+// ── Peceras de las ayudas ────────────────────────────────────────────────
+// Cada botón de ayuda se llena como una pecera con sus hitos (GOALS en
+// logic.js). Cada hito lanza un +1 desde las burbujas hasta su botón; al
+// llegar sube el agua y, si se llena, se gana la ayuda. Fallar vacía la del
+// cohete con una nube de humo.
+
+const SPECIAL_TONE = { [ROCKET]: '#19c3f5', [MINE]: '#ff9a1f', [RAINBOW]: '#e04cff' };
+const calmMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/** Altura del agua de la pecera de `kind` (de 0 a 1; por defecto, lo que lleva). */
+function showFill(kind, frac = (state.bowls[kind] ?? 0) / GOALS[kind]) {
+  const { btn } = ui.specials[kind];
+  btn.style.setProperty('--fill', String(frac));
+  btn.classList.toggle('empty', frac <= 0);
+}
+
+/** Punto del tablero (coordenadas del mapa) en píxeles de la capa .stage. */
+function boardToStage(x, y) {
+  const b = canvas.getBoundingClientRect();
+  const s = ui.stage.getBoundingClientRect();
+  return { x: b.left - s.left + (x * b.width) / W, y: b.top - s.top + ((y - state.cam) * b.height) / H };
+}
+
+/** Centro de un elemento en píxeles de la capa .stage. */
+function stageCenter(el) {
+  const r = el.getBoundingClientRect();
+  const s = ui.stage.getBoundingClientRect();
+  return { x: r.left - s.left + r.width / 2, y: r.top - s.top + r.height / 2 };
+}
+
+/** Centro de unas burbujas (las rotas o las que caen); `fallback` si no hay ninguna. */
+function centroid(cells, fallback) {
+  if (!cells.length) return fallback;
+  const pts = cells.map((b) => cellCenter(state.grid, b.row, b.col, R));
+  return { x: pts.reduce((a, q) => a + q.x, 0) / pts.length, y: pts.reduce((a, q) => a + q.y, 0) / pts.length };
+}
+
+/** Tras un disparo normal: suma a las peceras, gana las que se llenan y vacía la del cohete si ha fallado. */
+function fillBowls(res, at) {
+  const step = advanceProgress(state.bowls, state.specials, res.popped.length, res.dropped.length, res.group ?? 0);
+  state.bowls = step.progress;
+  store.set('bowls', state.bowls);
+  step.drained.forEach(drainBowl);
+  // de dónde sale cada +1: el cohete y el arcoíris, de la bola; la mina, del racimo que cae
+  const from = { [ROCKET]: at, [MINE]: centroid(res.dropped, at), [RAINBOW]: at };
+  step.filled.forEach((kind, i) => flyPlusOne(kind, from[kind], i, step.earned.includes(kind)));
+  updateSpecials();
+}
+
+/** Un +1 vuela de las burbujas a la pecera de `kind`; al llegar sube el agua (y, si se llena, se gana). */
+function flyPlusOne(kind, at, i, earned) {
+  const entry = ui.specials[kind];
+  const arrive = () => {
+    if (!earned) {
+      entry.flying--;
+      showFill(kind);
+      return;
+    }
+    showFill(kind, 1); // llena hasta arriba un momento y se convierte en la ayuda
+    setTimeout(() => {
+      entry.flying--;
+      award(kind, i); // updateSpecials la deja vacía otra vez
+    }, calmMotion() ? 0 : 420);
+  };
+  entry.flying = (entry.flying ?? 0) + 1;
+  if (calmMotion()) {
+    arrive();
+    return;
+  }
+  const from = boardToStage(at.x, at.y);
+  const to = stageCenter(entry.btn);
+  const dx = to.x - from.x;
+  const dy = to.y - from.y;
+  const bend = (to.x < from.x ? -1 : 1) * 40; // se curva un poco hacia el lado del botón
+  const plus = document.createElement('span');
+  plus.className = 'plus-one';
+  plus.textContent = '+1';
+  plus.style.setProperty('--c', SPECIAL_TONE[kind]);
+  plus.style.left = `${from.x}px`;
+  plus.style.top = `${from.y}px`;
+  ui.fly.append(plus);
+  const move = (x, y, k) => `translate(-50%, -50%) translate(${x}px, ${y}px) scale(${k})`;
+  plus
+    .animate(
+      [
+        { transform: move(0, 0, 0.3), opacity: 0 },
+        { transform: move(0, -30, 1.3), opacity: 1, offset: 0.25 },
+        { transform: move(dx * 0.45 + bend, dy * 0.4 - 30, 1.05), opacity: 1, offset: 0.6 },
+        { transform: move(dx, dy, 0.6), opacity: 0.9 },
+      ],
+      { duration: 950, delay: i * 160, easing: 'ease-in-out', fill: 'forwards' },
+    )
+    .finished.then(() => {
+      plus.remove();
+      entry.btn.animate([{ scale: '1' }, { scale: '1.14' }, { scale: '1' }], { duration: 260, easing: 'ease-out' });
+      arrive();
+    });
+}
+
+/** Se ha vaciado la pecera de `kind` por fallar: el agua baja y sale humo de ella. */
+function drainBowl(kind) {
+  const { btn } = ui.specials[kind];
+  const was = Number(btn.style.getPropertyValue('--fill')) || 0;
+  showFill(kind, 0);
+  if (calmMotion()) return;
+  const c = stageCenter(btn);
+  const r = btn.getBoundingClientRect().width / 2;
+  const surface = c.y + r - 2 * r * was; // el humo sale de donde estaba el agua
+  for (let n = 0; n < 13; n++) {
+    const puff = document.createElement('span');
+    puff.className = 'smoke';
+    const x = c.x + (Math.random() - 0.5) * r * 1.2;
+    puff.style.left = `${x}px`;
+    puff.style.top = `${surface}px`;
+    ui.fly.append(puff);
+    const drift = (Math.random() - 0.5) * 50;
+    const rise = 70 + Math.random() * 60;
+    puff
+      .animate(
+        [
+          { transform: 'translate(-50%, -50%) scale(0.4)', opacity: 0 },
+          { transform: `translate(-50%, -50%) translate(${drift * 0.3}px, ${-rise * 0.25}px) scale(1.1)`, opacity: 1, offset: 0.2 },
+          { transform: `translate(-50%, -50%) translate(${drift}px, ${-rise}px) scale(${2.2 + Math.random()})`, opacity: 0 },
+        ],
+        { duration: 1300 + Math.random() * 600, delay: n * 45, easing: 'ease-out', fill: 'forwards' },
+      )
+      .finished.then(() => puff.remove());
+  }
+}
+
 function addScore(n) {
   state.score += n;
   updateHud();
@@ -1186,8 +1663,10 @@ function addScore(n) {
 
 const starText = (n) => '★'.repeat(n) + '☆'.repeat(3 - n);
 
-function showOverlay({ title, text = '', help = false, levels = false, actions = [] }) {
+/** Tarjeta sobre el juego. `challenge` la viste de dorado, para los retos. */
+function showOverlay({ title, text = '', help = false, levels = false, actions = [], challenge = false }) {
   ui.card.hidden = false;
+  ui.card.classList.toggle('challenge', challenge);
   ui.screen.hidden = true;
   ui.overlay.classList.remove('full');
   ui.overlay.style.background = '';
@@ -1224,6 +1703,129 @@ const esc = (t) => String(t).replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&
 const CHECK = '<svg class="check" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
 const LOCK = '<svg class="lock" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>';
 
+// ── Menú (botón ☰) ───────────────────────────────────────────────────────
+// Una pantalla con todo lo que no es jugar: seguir con el nivel, ir a los
+// niveles o a los animales, cómo se juega, la dedicatoria y, aparte, poner a
+// cero las ayudas o empezar de cero.
+
+const MENU_ICONS = {
+  resume: '<path d="M8 5.5v13l10.5-6.5z"/>',
+  theme: '<circle cx="6" cy="18" r="2.2"/><circle cx="12" cy="10" r="2.2"/><circle cx="18" cy="5" r="2.2"/><path d="M7.6 16.4l2.8-4.8M13.8 8.8l2.5-2.4"/>',
+  themes: '<path d="M3 12c3-4.5 7-6 11-4l4-3v14l-4-3c-4 2-8 .5-11-4z"/><circle cx="8" cy="11" r="1" fill="currentColor"/>',
+  help: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .9-1 1.6v.6"/><circle cx="12" cy="17.2" r=".6" fill="currentColor"/>',
+  dedication: '<path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/>',
+  specials: '<path d="M5.5 9.5A7 7 0 1 1 5 14"/><path d="M5 4.5v5h5"/>',
+  all: '<path d="M4 7h16M9 7V4.5h6V7M6.5 7l1 13h9l1-13M10 11v5.5M14 11v5.5"/>',
+};
+const menuIcon = (k) => `<svg viewBox="0 0 24 24" aria-hidden="true">${MENU_ICONS[k]}</svg>`;
+
+/** Hay un nivel a medias que se puede retomar. */
+const levelInProgress = () => state.inLevel && ['playing', 'flying', 'scrolling', 'intro'].includes(state.mode);
+
+/** Pantalla del menú, al tocar ☰. Si hay un nivel a medias, lo primero es seguir con él. */
+function showGameMenu() {
+  const t = themeOf(state.levelIndex);
+  const item = (action, icon, label, arg = '') =>
+    `<button type="button" class="menu-item${action === 'reset-all' ? ' danger' : ''}" data-action="${action}"${arg !== '' ? ` data-arg="${arg}"` : ''}>${menuIcon(icon)}<span>${label}</span></button>`;
+  const resume = levelInProgress()
+    ? `<button type="button" class="btn menu-resume" data-action="resume" data-focus>${menuIcon('resume')}Seguir jugando</button>`
+    : '';
+  showScreen(
+    `<div class="menu-screen">
+      <header class="screen-head"><h1>Menú</h1></header>
+      ${resume}
+      <nav class="menu-list" aria-label="Menú">
+        ${item('theme', 'theme', `Niveles de ${esc(THEMES[t].name)}`, t)}
+        ${item('themes', 'themes', 'Animales')}
+        ${item('help', 'help', 'Cómo se juega')}
+        ${item('dedication', 'dedication', 'Dedicatoria')}
+      </nav>
+      <section class="menu-list menu-reset" aria-label="Borrar">
+        ${item('reset-specials', 'specials', 'Poner las ayudas a cero')}
+        ${item('reset-all', 'all', 'Empezar de cero')}
+      </section>
+    </div>`,
+    '#0a3d6c',
+  );
+  // al irse a otra pantalla, el nivel a medias se deja (como antes con ☰)
+  ui.screen.querySelectorAll('.menu-item').forEach((el) => {
+    if (!el.dataset.action.startsWith('reset')) el.addEventListener('click', () => (state.inLevel = false), { capture: true });
+  });
+}
+
+/** Tarjeta sobre fondo opaco, como el del mapa: detrás no hay ningún nivel en juego que enseñar. */
+function askOpaque(opts) {
+  showOverlay(opts);
+  ui.overlay.style.background = '#0a3d6c';
+}
+
+/** Claves guardadas que «Empezar de cero» no borra: el sonido es una preferencia, no partida. */
+const KEEP_ON_RESET = ['muted'];
+
+/** Pregunta antes de borrar todo lo jugado, con cuántas estrellas se pierden. */
+function confirmResetAll() {
+  const stars = THEMES.reduce((n, _, t) => n + themeProgress(state.progress, t).stars, 0);
+  askOpaque({
+    title: '¿Empezar de cero?',
+    text: `Se borra todo lo jugado: <strong>${stars} ${stars === 1 ? 'estrella' : 'estrellas'}</strong>, los Retos, las ayudas guardadas y sus peceras. El juego vuelve a empezar desde la tortuga.<br>No se puede deshacer.`,
+    actions: [
+      { label: 'Cancelar', onClick: showGameMenu },
+      { label: 'Sí, borrar todo', onClick: resetAll },
+    ],
+  });
+}
+
+/** Borra todo lo guardado del juego (menos KEEP_ON_RESET) y lo vuelve a abrir, como la primera vez. */
+function resetAll() {
+  try {
+    for (const k of Object.keys(localStorage)) {
+      if (k.startsWith('bubblepop:') && !KEEP_ON_RESET.includes(k.slice('bubblepop:'.length))) localStorage.removeItem(k);
+    }
+  } catch {
+    /* sin almacenamiento: no hay nada que borrar */
+  }
+  location.reload();
+}
+
+/**
+ * Pregunta antes de poner a cero las ayudas guardadas (el animal, la mina y
+ * la perla arcoíris), con cuántas hay de cada una. Desde el mapa de animales.
+ */
+function confirmResetSpecials() {
+  const ask = askOpaque;
+  const kept = SPECIALS.filter((kind) => state.specials[kind] > 0).map(
+    (kind) => `${esc(kind === ROCKET ? heroName() : ui.specials[kind].name)} ×${state.specials[kind]}`,
+  );
+  const filling = SPECIALS.some((kind) => state.bowls[kind] > 0);
+  if (!kept.length && !filling) {
+    ask({ title: 'Ayudas a cero', text: 'No tienes ninguna ayuda guardada.', actions: [{ label: 'Volver', onClick: showGameMenu }] });
+    return;
+  }
+  ask({
+    title: '¿Ayudas a cero?',
+    text: `${kept.length ? `Tienes guardadas: <strong>${kept.join(', ')}</strong>.<br>` : ''}${filling ? 'Las peceras también se vaciarán. ' : ''}Se quedarán a cero y no se puede deshacer.`,
+    actions: [
+      { label: 'Cancelar', onClick: showGameMenu },
+      {
+        label: 'Sí, a cero',
+        onClick: () => {
+          resetSpecials();
+          showGameMenu();
+        },
+      },
+    ],
+  });
+}
+
+/** Vacía las ayudas guardadas y sus peceras (y descarga la del cañón, si había una). */
+function resetSpecials() {
+  state.specials = {};
+  state.bowls = {};
+  store.set('bowls', state.bowls);
+  state.armed = null;
+  updateSpecials(); // también lo guarda
+}
+
 /** Enseña una pantalla completa (mapa de animales o camino de niveles) en el overlay. */
 function showScreen(html, background) {
   ui.card.hidden = true;
@@ -1238,8 +1840,14 @@ function showScreen(html, background) {
       const { action, arg } = el.dataset;
       if (action === 'theme') showTheme(Number(arg));
       else if (action === 'level') startLevel(Number(arg));
+      else if (action === 'challenge') startChallenge(Number(arg));
       else if (action === 'themes') showMenu();
       else if (action === 'help') showIntro();
+      else if (action === 'reset-specials') confirmResetSpecials();
+      else if (action === 'reset-all') confirmResetAll();
+      else if (action === 'dedication') showDedication();
+      else if (action === 'resume') hideOverlay();
+      else if (action === 'menu') showGameMenu();
       else if (action === 'play') showMenu();
     }),
   );
@@ -1278,7 +1886,6 @@ function showMenu() {
       <header class="screen-head dive-head">
         <h1>Animales</h1>
         <span class="pill">★ ${total}/${THEMES.length * 30}</span>
-        <button type="button" class="icon-btn" data-action="help" aria-label="Cómo se juega">?</button>
       </header>
       <div class="dive-foot">
         <button type="button" class="icon-btn dive-here" aria-label="Ir al animal de ahora">
@@ -1348,11 +1955,53 @@ function showMenu() {
   startDiveSea(root.querySelector('.dive-sea'), scroller, THEMES.map((th) => THEME_ART[th.key].water), layout);
 }
 
-// Camino de los 10 niveles: posiciones en coordenadas del tablero (378 × 680).
+// Camino de los 10 niveles: posiciones en coordenadas de la pantalla entera
+// (378 × 680: el tablero, de H = 590, más el pie de las especiales). Se miden
+// con SCREEN_H y no con H: con H el camino se estiraba hacia abajo y los
+// primeros niveles quedaban tapados por el botón de abajo.
+const SCREEN_H = 680;
 const PATH = Array.from({ length: LEVELS_PER_THEME }, (_, i) => ({
   x: Math.round(200 + 105 * Math.sin(i * 1.1 + 0.3)),
-  y: Math.round(560 - i * 33),
+  y: Math.round(566 - i * 33),
 }));
+// El Reto, después del nivel 10: a la derecha, por debajo del nombre de la
+// zona (que en las zonas de nombre largo llega casi al borde), a la derecha
+// del nivel 9 y encima del 8.
+const CHALLENGE_SPOT = { x: 330, y: 266 };
+const TROPHY =
+  '<svg class="trophy" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4h10v4a5 5 0 0 1-10 0z"/><path d="M7 6H4.5a2.5 2.5 0 0 0 2.6 3.4M17 6h2.5a2.5 2.5 0 0 1-2.6 3.4"/><path d="M12 13v4M8.5 20h7l-.8-3h-5.4z"/></svg>';
+
+/** Nodo del Reto en el camino de la temática `t` (si ya tiene reto; ver challengeFor). */
+function challengeNode(t) {
+  const challenge = challengeFor(state.progress, t);
+  if (!challenge) return '';
+  const { x, y } = CHALLENGE_SPOT;
+  const won = challenge.won ? `, ${challenge.won} ${challenge.won === 1 ? 'superado' : 'superados'}` : '';
+  const label = `Reto: repite tu mejor jugada, ${LEVELS[challenge.index].name}, con ${challenge.limit} disparos${won}`;
+  return `<div class="node challenge" style="left:${(x / W) * 100}%; top:${(y / SCREEN_H) * 100}%">
+      <button type="button" data-action="challenge" data-arg="${t}" aria-label="${esc(label)}">${TROPHY}<span class="challenge-word" aria-hidden="true">Reto</span></button>
+      ${challenge.won ? `<span class="challenge-medal" aria-hidden="true">${challenge.won}</span>` : ''}
+    </div>`;
+}
+
+/**
+ * Juega el Reto de la temática `t`: su mejor jugada otra vez, con menos
+ * disparos (ver challengeFor). Lo explica una tarjeta dorada.
+ */
+function startChallenge(t) {
+  const challenge = challengeFor(state.progress, t);
+  if (!challenge) return showTheme(t);
+  startLevel(challenge.index, { challenge });
+  showOverlay({
+    challenge: true,
+    title: 'Reto',
+    text:
+      `<span class="challenge-badge">${TROPHY}</span>` +
+      `Tu mejor jugada fue en «<strong>${esc(LEVELS[challenge.index].name)}</strong>»: lo pasaste con <strong>${challenge.best}</strong> disparos${challenge.estimated ? ' o menos' : ''}.` +
+      ` Supérala con <strong>${challenge.limit}</strong>.`,
+    actions: [{ label: '¡A por ello!', onClick: hideOverlay }],
+  });
+}
 
 /** Camino de niveles de una temática. */
 function showTheme(t) {
@@ -1364,6 +2013,7 @@ function showTheme(t) {
   const first = t * LEVELS_PER_THEME;
   const reached = tp.completed ? LEVELS_PER_THEME : tp.next == null ? 0 : tp.next + 1;
   const pts = (n) => PATH.slice(0, n).map((p) => `${p.x},${p.y}`).join(' ');
+  const challenge = challengeNode(t);
   const nodes = PATH.map((p, i) => {
     const level = LEVELS[first + i];
     const isDone = tp.best[i] > 0;
@@ -1372,7 +2022,7 @@ function showTheme(t) {
     const boss = i === LEVELS_PER_THEME - 1;
     const cls = ['node', isDone && 'done', isNext && 'next', locked && 'locked', boss && 'boss'].filter(Boolean).join(' ');
     const label = `Nivel ${i + 1}: ${level.name}, ${locked ? 'bloqueado' : isDone ? `${tp.best[i]} de 3 estrellas` : 'siguiente'}`;
-    return `<div class="${cls}" style="left:${(p.x / W) * 100}%; top:${(p.y / H) * 100}%">
+    return `<div class="${cls}" style="left:${(p.x / W) * 100}%; top:${(p.y / SCREEN_H) * 100}%">
       <button type="button" data-action="level" data-arg="${first + i}" ${locked ? 'disabled' : ''} ${isNext ? 'data-focus' : ''} aria-label="${esc(label)}">${locked ? LOCK : i + 1}</button>
       ${isDone ? `<span class="node-stars">${starText(tp.best[i])}</span>` : ''}
     </div>`;
@@ -1404,11 +2054,13 @@ function showTheme(t) {
       <div class="hero${tp.unlocked ? '' : ' dim'}">${animalSvg(theme.key, theme.name)}</div>
       <span class="zone-chip">${esc(theme.zone)}</span>
       <div class="difficulty" aria-hidden="true"><span>DIFÍCIL</span><span>FÁCIL</span></div>
-      <svg class="path" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true">
+      <svg class="path" viewBox="0 0 ${W} ${SCREEN_H}" preserveAspectRatio="none" aria-hidden="true">
         <polyline points="${pts(LEVELS_PER_THEME)}" class="path-all"/>
         ${reached > 1 ? `<polyline points="${pts(reached)}" class="path-done"/>` : ''}
+        ${challenge ? `<polyline points="${pts(LEVELS_PER_THEME).split(' ').at(-1)} ${CHALLENGE_SPOT.x},${CHALLENGE_SPOT.y}" class="path-challenge"/>` : ''}
       </svg>
       ${nodes}
+      ${challenge}
       <div class="theme-foot">${foot}</div>
     </div>`,
     THEME_ART[theme.key].bg,
@@ -1478,27 +2130,22 @@ function aimShot() {
  * pantalla (aunque él siga hasta salir por arriba). Lo usan la mira y el
  * disparo, así que la mira nunca miente.
  */
-function rocketShot(kind = state.armed) {
-  const key = `${kind}|${state.angle}|${state.cam}|${state.gridVersion}`;
+function rocketShot() {
+  const key = `${state.angle}|${state.cam}|${state.gridVersion}`;
   if (state.rocketCache?.key === key) return state.rocketCache.shot;
   const start = { x: SHOOTER.x, y: SHOOTER.y + state.cam };
-  const path = rocketPath(state.grid, start, state.angle, R, W, state.cam - 3 * R, rocketReach(kind) * R);
+  const path = rocketPath(state.grid, start, state.angle, R, W, state.cam - 3 * R, ROCKET_REACH * R);
   const shot = { ...path, cells: path.cells.filter((c) => cellCenter(state.grid, c.row, c.col, R).y >= state.cam) };
   state.rocketCache = { key, shot };
   return shot;
 }
 
-/** Alcance a cada lado del cohete `kind`, como múltiplo de R. */
-function rocketReach(kind) {
-  return kind === SUPER_ROCKET ? SUPER_ROCKET_REACH : ROCKET_REACH;
-}
-
-function shootRocket(kind) {
-  const used = useSpecial(state.specials, ROCKET); // el supercohete es una mejora: gasta un cohete normal
+function shootRocket() {
+  const used = useSpecial(state.specials, ROCKET);
   if (!used.ok) return;
   state.specials = used.inv;
   state.armed = null;
-  const shot = rocketShot(kind);
+  const shot = rocketShot();
   const res = fireRocket(state.grid, shot.cells, { visible: inView() });
   state.gridVersion = (state.gridVersion || 0) + 1;
 
@@ -1515,6 +2162,7 @@ function shootRocket(kind) {
   anchorBeams(res.anchors ?? [], lastHit);
   jellyZaps(res.zaps ?? [], lastHit);
   urchinFeedback(res, lastHit);
+  newSpecialsFeedback(res, lastHit);
   // Lo que se queda colgando sale en palmera cuando el cohete ha pasado.
   const after = (res.popped.length ? delayOf(res.popped.length - 1) : 0) + 0.05;
   res.dropped.forEach((b, i) => {
@@ -1536,7 +2184,6 @@ function shootRocket(kind) {
 
   state.projectile = {
     rocket: true,
-    super: kind === SUPER_ROCKET,
     angle: state.angle,
     path: shot.points,
     seg: 0,
@@ -1547,8 +2194,8 @@ function shootRocket(kind) {
     result: res,
   };
   sfx.rocket();
-  flash(kind === SUPER_ROCKET ? 0.4 : 0.25, '255,220,160');
-  state.shake = Math.max(state.shake, kind === SUPER_ROCKET ? 0.4 : 0.25);
+  flash(0.25, '255,220,160');
+  state.shake = Math.max(state.shake, 0.25);
   burst(SHOOTER.x, SHOOTER.y + state.cam, SMOKE_TONE, { n: 26, speed: 220, size: 6, life: 0.8, gravity: -80 });
   // El cohete es un premio: no gasta aire ni cambia las perlas que esperan.
   state.mode = 'flying';
@@ -1577,7 +2224,7 @@ function shoot() {
   if (state.mode !== 'playing' || shotsLeft() <= 0 || state.celebrating) return;
   if (!readyToShoot(state.time, state.lastLandAt)) return; // pausa corta: evita dobles toques
   if (isRocket(state.armed)) {
-    shootRocket(state.armed);
+    shootRocket();
     return;
   }
   const shot = aimShot();
@@ -1701,23 +2348,44 @@ const STAR_TONE = { base: '#ffcf4a', light: '#fff4c0' };
 const URCHIN_SPIKES = { base: '#9a5ac0', light: '#e6c8ff' };
 
 /**
- * Las estrellas de mar que salen del tablero devuelven disparos. Se cuentan
- * ya, pero el contador no los enseña hasta que cada estrella llega volando
- * hasta él (ver 'starfly' y drawShooter), para que se vea de dónde salen.
+ * Las estrellas de mar que salen del tablero y las +1 que toca la bola
+ * devuelven disparos, y las −1 que toca quitan uno. Se cuentan ya, pero el
+ * contador no enseña lo devuelto hasta que cada estrella o +1 llega volando
+ * hasta él (ver 'starfly' y drawShooter), para que se vea de dónde salen; lo
+ * que quitan las −1 se ve enseguida, en rojo.
  */
-function starfishBonus(res, delay = 0) {
-  if (!res.bonus) return;
+function starfishBonus(res, delay = 0, at = null) {
+  if (!res.bonus && !res.refund && !res.penalty) return;
   state.bonus += res.bonus;
-  [...res.popped, ...res.dropped]
-    .filter((b) => isStar(b.color))
-    .forEach((b, i) => {
-      const c = cellCenter(state.grid, b.row, b.col, R);
-      const wait = delay + i * 0.16;
-      burst(c.x, c.y, STAR_TONE, { n: 16, speed: 260, size: 3.6, life: 0.7, delay: wait });
-      state.effects.push({ type: 'text', x: c.x, y: c.y - R, text: '+3', color: '#ffd75e', t: -wait, life: 0.8, big: true });
-      state.effects.push({ type: 'starfly', x0: c.x, y0: c.y - state.cam, amount: STAR_BONUS, t: -(wait + 0.3), life: 0.75 });
-    });
-  sfx.sparkle();
+  const stars = [...res.popped, ...res.dropped].filter((b) => isStar(b.color));
+  stars.forEach((b, i) => {
+    const c = cellCenter(state.grid, b.row, b.col, R);
+    const wait = delay + i * 0.16;
+    burst(c.x, c.y, STAR_TONE, { n: 16, speed: 260, size: 3.6, life: 0.7, delay: wait });
+    state.effects.push({ type: 'text', x: c.x, y: c.y - R, text: '+3', color: '#ffd75e', t: -wait, life: 0.8, big: true });
+    state.effects.push({ type: 'starfly', x0: c.x, y0: c.y - state.cam, amount: STAR_BONUS, t: -(wait + 0.3), life: 0.75 });
+  });
+  if (stars.length) sfx.sparkle();
+  // las +1 que ha tocado la bola: sale un «+1» verde que vuela al contador
+  const pluses = res.popped.filter((b) => isPlus(b.color)).slice(0, res.refund ?? 0);
+  pluses.forEach((b, i) => {
+    const c = cellCenter(state.grid, b.row, b.col, R);
+    const wait = delay + i * 0.16;
+    burst(c.x, c.y, PLUS_TONE, { n: 14, speed: 240, size: 3.2, life: 0.6, delay: wait });
+    state.effects.push({ type: 'text', x: c.x, y: c.y - R, text: '+1', color: '#7dffb0', t: -wait, life: 0.8, big: true });
+    state.effects.push({ type: 'starfly', kind: 'plus', x0: c.x, y0: c.y - state.cam, amount: 1, t: -(wait + 0.3), life: 0.75 });
+  });
+  if (pluses.length) sfx.sparkle();
+  // las −1: un «−1» rojo junto a la bola y el contador baja y tiembla en rojo
+  if (res.penalty) {
+    const c = at ?? { x: SHOOTER.x, y: SHOOTER.y + state.cam };
+    state.effects.push({ type: 'text', x: c.x, y: c.y - R * 1.6, text: `−${res.penalty}`, color: '#ff6b85', t: -delay, life: 1, big: true });
+    state.effects.push({ type: 'countertext', text: `−${res.penalty}`, color: '#ff6b85', t: -delay, life: 1.1 });
+    state.counterPulseAt = state.time;
+    state.counterPulseBad = true;
+    state.shake = Math.max(state.shake, 0.12);
+    sfx.stick();
+  }
 }
 
 /** Disparos de estrellas de mar que aún van volando hacia el contador. */
@@ -1733,6 +2401,71 @@ function urchinFeedback(res, delay = 0) {
   if (gone.length) {
     const c = cellCenter(state.grid, gone[0].row, gone[0].col, R);
     state.effects.push({ type: 'text', x: c.x, y: c.y - R * 2, text: gone.length > 1 ? `¡${gone.length} erizos fuera!` : '¡Erizo fuera!', color: '#e6c8ff', t: -delay, life: 1.1, big: true });
+  }
+}
+
+/**
+ * Lo que hacen al romperse los peces globo (revientan con pinchos), las
+ * perlas reina (corona que brilla y un destello de su color) y la llave (los
+ * candados saltan y se abren). `delay`: cuándo empieza, en s.
+ */
+function newSpecialsFeedback(res, delay = 0) {
+  (res.puffs ?? []).forEach(([r, c], i) => {
+    const { x, y } = cellCenter(state.grid, r, c, R);
+    const wait = delay + i * 0.08;
+    state.effects.push({ type: 'blast', x, y, t: -wait, life: 0.4 });
+    burst(x, y, { base: '#fff3c4', light: '#ffffff' }, { n: 18, speed: 340, size: 2.8, life: 0.5, delay: wait });
+    sfx.pop(4, wait, 0);
+  });
+  if (res.puffs?.length) {
+    const { x, y } = cellCenter(state.grid, ...res.puffs[0], R);
+    state.effects.push({ type: 'text', x, y: y - R * 2, text: '¡Pum!', color: '#fff3a0', t: -delay, life: 1, big: true });
+    state.shake = Math.max(state.shake, 0.18);
+  }
+  (res.queens ?? []).forEach(([r, c], i) => {
+    const { x, y } = cellCenter(state.grid, r, c, R);
+    const wait = delay + i * 0.1;
+    burst(x, y, { base: '#ffe27a', light: '#fffbe0' }, { n: 26, speed: 380, size: 3.6, life: 0.8, delay: wait });
+    state.effects.push({ type: 'text', x, y: y - R * 2, text: '¡Reina!', color: '#ffe27a', t: -wait, life: 1.2, big: true });
+  });
+  if (res.queens?.length) flash(0.28, '255,236,160');
+  if (res.queens?.length) sfx.sparkle();
+  (res.unlocked ?? []).forEach(({ row, col, color }, i) => {
+    const { x, y } = cellCenter(state.grid, row, col, R);
+    burst(x, y, { base: '#ffd27a', light: '#fff4c0' }, { n: 10, speed: 200, size: 2.6, life: 0.5, delay: delay + i * 0.05 });
+    state.effects.push({ type: 'pop', x, y, color: lockValue(color), t: -(delay + i * 0.05), life: 0.3 });
+  });
+  if (res.unlocked?.length) {
+    const { y } = cellCenter(state.grid, res.unlocked[0].row, res.unlocked[0].col, R);
+    state.effects.push({ type: 'text', x: W / 2, y: y - R * 2, text: '¡Candados abiertos!', color: '#ffd27a', t: -delay, life: 1.2, big: true });
+    sfx.bonus();
+  }
+}
+
+/** Las piedras y transparentes que quedan al ganar se desvanecen. */
+function clearLeftovers() {
+  state.grid.cells.forEach((row, r) =>
+    row.forEach((v, c) => {
+      if (v == null) return;
+      const { x, y } = cellCenter(state.grid, r, c, R);
+      state.effects.push({ type: 'pop', x, y, color: v, t: -0.1 - Math.random() * 0.3, life: 0.5 });
+      state.grid.cells[r][c] = null;
+    }),
+  );
+  state.gridVersion = (state.gridVersion || 0) + 1;
+}
+
+/** Los corales a los que les ha crecido una perla: unas burbujitas de su color donde ha salido. */
+function coralFeedback(grown) {
+  grown.forEach(({ row, col, color, from }, i) => {
+    const { x, y } = cellCenter(state.grid, row, col, R);
+    const o = cellCenter(state.grid, from[0], from[1], R);
+    burst((x + o.x) / 2, (y + o.y) / 2, COLORS[color], { n: 10, speed: 140, size: 2.8, life: 0.5, gravity: -120, delay: i * 0.06 });
+    state.effects.push({ type: 'grow', x, y, color, t: -i * 0.06, life: 0.35 });
+  });
+  if (grown.length) {
+    const { x, y } = cellCenter(state.grid, grown[0].row, grown[0].col, R);
+    state.effects.push({ type: 'text', x, y: y + R * 1.8, text: grown.length > 1 ? '¡Crecen los corales!' : '¡Crece el coral!', color: '#ffc2d2', t: 0, life: 1.1 });
   }
 }
 
@@ -1752,15 +2485,19 @@ function land(p) {
     res = placeRainbow(state.grid, row, col, pickColor(), { visible: inView() });
     sfx.sparkle();
   } else {
+    // el grupo al que se une la bola (contando ella), antes de que explote: la pecera del arcoíris solo cuenta eso
+    const match = matchPreview(state.grid, row, col, p.color);
     res = placeBubble(state.grid, row, col, p.color, { visible: inView() });
+    res.group = match.pops ? match.cells.length + 1 : 0;
     state.history = [...state.history.slice(-3), { color: p.color, popped: res.popped.length > 0 }];
   }
   state.gridVersion = (state.gridVersion || 0) + 1;
   state.projectile = null;
   anchorBeams(res.anchors ?? []);
   jellyZaps(res.zaps ?? []);
-  starfishBonus(res);
+  starfishBonus(res, 0, at);
   urchinFeedback(res);
+  newSpecialsFeedback(res);
   // las de dos golpes que se destapan: la concha salta y se ve su color
   (res.uncovered ?? []).forEach(({ row: r, col: c, color }, i) => {
     const { x, y } = cellCenter(state.grid, r, c, R);
@@ -1810,33 +2547,24 @@ function land(p) {
     } else if (state.streak >= 3) {
       state.effects.push({ type: 'text', x: W / 2, y: state.cam + H * 0.5, text: `¡Racha ×${state.streak}!`, t: 0, life: 0.9, big: true });
     }
-    // Premios (solo con perlas normales, para que una especial no dé otra):
-    // cohete por racha, mina por grupo grande, perla arcoíris por avalancha.
-    // La carga del supercohete sube con cada perla normal que explota algo.
-    if (!p.special) {
-      const charged = chargeRocket(state.charge, res.popped.length, { holding: state.specials[SUPER_ROCKET] > 0 });
-      state.charge = charged.charge;
-      earnedSpecials(state.streak, res.popped.length, res.dropped.length, charged.full).forEach((kind, i) => award(kind, i));
-      updateSpecials();
-    }
   } else {
     sfx.stick();
     state.streak = 0;
-    // un fallo vacía la carga del supercohete
-    if (!p.special && state.charge && !(state.specials[SUPER_ROCKET] > 0)) {
-      state.charge = 0;
-      updateSpecials();
-    }
   }
+  // Peceras de las ayudas (solo con perlas normales, para que una especial no dé otra)
+  if (!p.special) fillBowls(res, at);
 
   settle();
 }
 
 /** Tras cada jugada: ¿mapa completado o perdido? Si no, sigue (y quizá baja el mapa). */
 function settle() {
-  // después de cada disparo, todas las flechas de las anclas giran un paso
-  rotateAnchors(state.grid);
-  rotateChameleons(state.grid); // y los camaleones cambian de color, con unas chispas del color nuevo
+  // después de cada jugada, todas las flechas de las anclas giran un paso, los
+  // camaleones cambian de color (con unas chispas del color nuevo) y, cada
+  // CORAL_EVERY, crecen los corales que se ven: lo mismo que hace el bot
+  state.turns = (state.turns ?? 0) + 1;
+  const { grown } = endTurn(state.grid, state.turns, inView());
+  coralFeedback(grown);
   const rows = inView();
   for (let r = rows.from; r <= rows.to; r++) {
     state.grid.cells[r].forEach((v, c) => {
@@ -1847,14 +2575,23 @@ function settle() {
   }
   state.gridVersion = (state.gridVersion || 0) + 1;
   state.anchorTurnAt = state.time;
-  if (isEmpty(state.grid)) {
+  // se gana sin quitar las piedras ni las transparentes: las que queden se desvanecen
+  if (isCleared(state.grid)) clearLeftovers();
+  if (isCleared(state.grid) && state.challenge) {
+    winChallenge();
+    return;
+  }
+  if (isCleared(state.grid)) {
     const index = state.levelIndex;
     const budget = LEVELS[index].shots;
     const stars = starsFor(shotsUsed(), budget);
-    state.progress = recordWin(state.progress, index, stars);
+    const hadChallenge = challengeFor(state.progress, themeOf(index)) != null;
+    // se apuntan también los disparos: la mejor jugada de cada nivel es la que repite el Reto
+    state.progress = recordWin(state.progress, index, stars, { shots: shotsUsed() });
     store.set(PROGRESS_KEY, serializeProgress(state.progress));
+    const newChallenge = !hadChallenge && challengeFor(state.progress, themeOf(index)) != null;
     state.mode = 'cleared';
-    state.inLevel = false; // terminado: la mejora del supercohete se conserva
+    state.inLevel = false;
     sfx.win();
     confetti();
     flash(0.35, '255,240,200', 0.6);
@@ -1868,7 +2605,8 @@ function settle() {
         text:
           `<span class="big-stars" aria-label="${stars} de 3 estrellas">${starText(stars)}</span>` +
           `<strong>${Math.max(0, shotsUsed())}</strong> ${shotsUsed() === 1 ? 'disparo' : 'disparos'} · <strong>${state.score}</strong> puntos` +
-          `<br><span class="muted">3 estrellas con ${shotsForStars(3, budget)} disparos o menos</span>`,
+          `<br><span class="muted">3 estrellas con ${shotsForStars(3, budget)} disparos o menos</span>` +
+          (newChallenge ? `<br><span class="challenge-note">${TROPHY} ¡Nuevo Reto en el camino de ${esc(THEMES[t].name)}!</span>` : ''),
         actions: [
           ...(isLast
             ? []
@@ -1908,26 +2646,63 @@ function applyPendingCamera() {
   sfx.scroll();
 }
 
-/** Nivel sin terminar (perdido o abandonado): se pierde la mejora del supercohete. */
-function forfeitSuper() {
+/**
+ * Reto superado: la nueva mejor jugada (así el siguiente pide menos) y un
+ * reto más en la temática. Las estrellas y el progreso no cambian.
+ */
+function winChallenge() {
+  const { index, theme: t, best, estimated } = state.challenge;
+  const used = Math.max(0, shotsUsed());
+  state.progress = recordChallenge(state.progress, index, used);
+  store.set(PROGRESS_KEY, serializeProgress(state.progress));
+  const won = state.progress.challenges[t];
+  state.mode = 'cleared';
   state.inLevel = false;
-  if (!(state.specials[SUPER_ROCKET] > 0)) return;
-  state.specials = loseSuper(state.specials);
-  state.charge = 0;
-  updateSpecials();
+  sfx.win();
+  confetti();
+  flash(0.35, '255,240,200', 0.6);
+  setTimeout(() => {
+    if (state.mode !== 'cleared' || state.levelIndex !== index) return;
+    showOverlay({
+      challenge: true,
+      title: '¡Reto superado!',
+      text:
+        `<span class="challenge-badge">${TROPHY}</span>` +
+        `Lo has pasado con <strong>${used}</strong> ${used === 1 ? 'disparo' : 'disparos'} (antes, ${best}${estimated ? ' o menos' : ''}). Es tu nueva mejor jugada: el próximo Reto será más difícil.` +
+        `<br><span class="muted">Retos superados en ${esc(THEMES[t].name)}: ${won}</span>`,
+      actions: [
+        { label: 'Volver al camino', onClick: () => showTheme(t) },
+        { label: 'Otro Reto', onClick: () => startChallenge(t) },
+      ],
+    });
+  }, 600);
 }
 
 function checkLose() {
   const crossed = reachesLauncher(state.grid, state.camTarget, R, LAUNCHER_TOP);
   if (!crossed && shotsLeft() > 0) return false;
-  forfeitSuper();
+  state.inLevel = false;
   state.mode = 'over';
   state.shake = 0.4;
   sfx.lose();
   const index = state.levelIndex;
-  const left = state.grid.cells.flat().filter((v) => v != null).length;
+  const left = bubblesLeft(state.grid);
+  const challenge = state.challenge;
   setTimeout(() => {
     if (state.mode !== 'over' || state.levelIndex !== index) return;
+    // un reto perdido no quita nada: la mejor jugada sigue siendo la misma
+    if (challenge) {
+      showOverlay({
+        challenge: true,
+        title: 'Reto no superado',
+        text: `${crossed ? 'Las burbujas han llegado al lanzador' : `Te has quedado sin disparos. Quedaban <strong>${left}</strong> burbujas`}. No pasa nada: tu mejor jugada sigue siendo de <strong>${challenge.best}</strong> disparos.`,
+        actions: [
+          { label: 'Reintentar el Reto', onClick: () => startChallenge(challenge.theme) },
+          { label: 'Volver al camino', onClick: () => showTheme(challenge.theme) },
+        ],
+      });
+      return;
+    }
     showOverlay({
       title: crossed ? '¡Sin sitio!' : '¡Sin disparos!',
       text: crossed
@@ -2081,6 +2856,7 @@ function update(dt) {
     if (e.type === 'starfly' && !e.arrived && e.t >= e.life) {
       e.arrived = true;
       state.counterPulseAt = state.time;
+      state.counterPulseBad = false;
       state.effects.push({ type: 'countertext', text: `+${e.amount}`, t: 0, life: 1.1 });
       sfx.bonus();
     }
@@ -2542,7 +3318,8 @@ function drawBanner() {
   ctx.fillStyle = '#ffd27a';
   ctx.font = '500 14px "Baloo 2", system-ui, sans-serif';
   const lv = LEVELS[state.levelIndex];
-  ctx.fillText(`${THEMES[lv.theme].name.toUpperCase()} · NIVEL ${lv.number} · ${lv.shots} DISPAROS`, W / 2, H * 0.42 - 12);
+  const top = state.challenge ? `RETO · ${THEMES[lv.theme].name.toUpperCase()}` : `${THEMES[lv.theme].name.toUpperCase()} · NIVEL ${lv.number}`;
+  ctx.fillText(`${top} · ${shotLimit()} DISPAROS`, W / 2, H * 0.42 - 12);
   ctx.fillStyle = '#fff';
   ctx.font = '700 34px "Baloo 2", system-ui, sans-serif';
   ctx.fillText(e.text, W / 2, H * 0.42 + 26);
@@ -2553,86 +3330,17 @@ function drawBanner() {
 }
 
 /**
- * Mira del cohete: un haz en cono que sale estrecho del cañón y se abre hasta
- * el ancho de lo que rompe justo antes de la primera burbuja que toca (así
- * nunca enseña de menos), con un degradado que se apaga hacia arriba y hacia
- * los bordes. Las burbujas que va a romper se tiñen y parpadean. El del
- * supercohete es más ancho y dorado.
+ * Mira del cohete: el mismo láser que la de las perlas, en naranja, por el
+ * centro de su recorrido, y encima, bien visibles, las burbujas que va a
+ * romper, teñidas y con un aro que parpadea. Sin cono ni franja que las tape.
  */
 function drawRocketAim() {
-  const kind = state.armed;
-  const shot = rocketShot(kind);
-  const [a, b] = shot.points;
-  const reach = R * rocketReach(kind);
-  const sup = kind === SUPER_ROCKET;
-  const pulse = 0.5 + 0.5 * Math.sin(state.time * 6);
-  const len = Math.hypot(b.x - a.x, b.y - a.y);
-  if (len < 1) return;
-  const ux = (b.x - a.x) / len;
-  const uy = (b.y - a.y) / len;
-  // perpendicular a la recta, de largo 1
-  const px = -uy;
-  const py = ux;
-  // el cono se abre hasta la primera burbuja (o hasta media pantalla si no toca ninguna)
-  const open = Math.min(len, Math.max(3 * R, (shot.cells[0]?.dist ?? len * 0.6) - R));
-  const apex = R * 0.35;
-  const at = (d, w) => ({ x: a.x + ux * d + px * w, y: a.y + uy * d + py * w });
-  const outline = [at(0, apex), at(open, reach), at(len, reach), at(len, -reach), at(open, -reach), at(0, -apex)];
-  const trace = () => {
-    ctx.beginPath();
-    outline.forEach((q, i) => (i ? ctx.lineTo(q.x, q.y) : ctx.moveTo(q.x, q.y)));
-    ctx.closePath();
-  };
-
-  ctx.save();
-  const tone = sup ? '255,214,90' : '255,160,60';
-  // degradado a lo largo: intenso en el cañón, apagándose hacia arriba
-  const along = ctx.createLinearGradient(a.x, a.y, b.x, b.y);
-  along.addColorStop(0, `rgba(${tone},${0.6 + 0.15 * pulse})`);
-  along.addColorStop(Math.min(0.9, open / len), `rgba(${tone},${0.38 + 0.1 * pulse})`);
-  along.addColorStop(1, `rgba(${tone},0.06)`);
-  ctx.fillStyle = along;
-  trace();
-  ctx.fill();
-  // degradado a lo ancho: más claro en el centro, como un foco
-  const across = ctx.createLinearGradient(a.x - px * reach, a.y - py * reach, a.x + px * reach, a.y + py * reach);
-  across.addColorStop(0, 'rgba(255,255,255,0)');
-  across.addColorStop(0.5, `rgba(255,250,225,${0.22 + 0.08 * pulse})`);
-  across.addColorStop(1, 'rgba(255,255,255,0)');
-  ctx.fillStyle = across;
-  trace();
-  ctx.fill();
-
-  // bordes del cono: líneas claras con brillo, que se apagan hacia arriba
-  const edge = ctx.createLinearGradient(a.x, a.y, b.x, b.y);
-  edge.addColorStop(0, sup ? 'rgba(255,241,168,1)' : 'rgba(255,210,122,1)');
-  edge.addColorStop(1, sup ? 'rgba(255,241,168,0.25)' : 'rgba(255,210,122,0.25)');
-  ctx.shadowColor = sup ? '#ffd23a' : '#ff8c28';
-  ctx.shadowBlur = 10;
-  ctx.strokeStyle = edge;
-  ctx.lineWidth = 2.5;
-  ctx.lineJoin = 'round';
-  for (const side of [1, -1]) {
-    const e = [at(0, side * apex), at(open, side * reach), at(len, side * reach)];
-    ctx.beginPath();
-    e.forEach((q, i) => (i ? ctx.lineTo(q.x, q.y) : ctx.moveTo(q.x, q.y)));
-    ctx.stroke();
-  }
-  // eje central: un trazo fino que corre hacia arriba
-  ctx.shadowBlur = 0;
-  ctx.lineWidth = 2;
-  ctx.lineCap = 'round';
-  ctx.setLineDash([6, 12]);
-  ctx.lineDashOffset = -state.time * 60;
-  ctx.strokeStyle = 'rgba(255,255,255,0.7)';
-  ctx.beginPath();
-  ctx.moveTo(a.x, a.y);
-  ctx.lineTo(b.x, b.y);
-  ctx.stroke();
-  ctx.restore();
-
+  const shot = rocketShot();
+  drawLaser(shot.points, ROCKET_GLOW, null);
   drawTargetRings(shot.cells, { fill: true });
 }
+
+const ROCKET_GLOW = '#ff8c28';
 
 /** Anillos naranjas que parpadean sobre las burbujas que va a romper una especial (`fill`: además, las tiñe). */
 function drawTargetRings(cells, { fill = false } = {}) {
@@ -2676,21 +3384,31 @@ function drawAim() {
   const shot = aimShot();
 
   // Qué pasaría: con una perla (o la arcoíris, con el color que tomaría), el grupo al
-  // que se uniría brilla con un pulso; con la mina, lo que va a romper.
+  // que se uniría brilla con un pulso; con la mina, lo que va a romper. Lo demás
+  // que se rompería (anclas, medusas, peces globo, reinas, +1…) se prueba en una
+  // copia del tablero y se marca con un aro; las −1 que tocaría, en rojo.
   let ghost = state.current;
   let pc = null;
   if (shot.cell) {
     const { row, col } = shot.cell;
     const key = `${row},${col},${state.current},${state.armed},${state.gridVersion}`;
     if (state.previewCache?.key !== key) {
+      const cells = (list) => list.map((b) => [b.row, b.col]);
       if (state.armed === MINE) {
-        state.previewCache = { key, targets: mineTargets(state.grid, row, col) };
+        state.previewCache = { key, targets: cells(placeMine(cloneGrid(state.grid), row, col, { visible: inView() }).popped) };
       } else {
         const color = state.armed === RAINBOW ? rainbowColor(state.grid, row, col) : state.current;
         const preview = color == null ? { cells: [], pops: false } : matchPreview(state.grid, row, col, color);
-        const touched = anchorsTouching(state.grid, row, col);
-        const anchorTargets = touched.length ? anchorBlast(state.grid, touched, inView()).cells : null;
-        state.previewCache = { key, color, anchorTargets, ...preview };
+        const touched = neighbors(state.grid, row, col);
+        const minusTargets = touched.filter(([r, c]) => isMinus(state.grid.cells[r][c]));
+        const plusTargets = touched.filter(([r, c]) => isPlus(state.grid.cells[r][c]));
+        let chainTargets = null;
+        if (color != null) {
+          const res = placeBubble(cloneGrid(state.grid), row, col, color, { visible: inView() });
+          const group = new Set([...(preview.pops ? preview.cells : []), [row, col]].map(([r, c]) => `${r},${c}`));
+          chainTargets = cells(res.popped).filter(([r, c]) => !group.has(`${r},${c}`) && !isPlus(state.grid.cells[r][c]));
+        }
+        state.previewCache = { key, color, chainTargets, plusTargets, minusTargets, ...preview };
       }
     }
     pc = state.previewCache;
@@ -2701,9 +3419,13 @@ function drawAim() {
 
   drawLaser(shot.points, glow, tip);
   if (pc) {
-    if (pc.targets) drawTargetRings(pc.targets.map(([r, c]) => ({ row: r, col: c })));
+    // lo que rompe la mina se marca como lo del cohete: teñido y con aro
+    if (pc.targets) drawTargetRings(pc.targets.map(([r, c]) => ({ row: r, col: c })), { fill: true });
     else drawMatchHighlight(pc, pc.color);
-    if (pc.anchorTargets) drawTargetRings(pc.anchorTargets.map(([r, c]) => ({ row: r, col: c })));
+    if (pc.chainTargets?.length) drawTargetRings(pc.chainTargets.map(([r, c]) => ({ row: r, col: c })));
+    // la +1 que se rompería (y devuelve el disparo, si no es la arcoíris) y la −1 que lo costaría
+    if (pc.plusTargets?.length) drawTouchMarks(pc.plusTargets, state.armed ? null : '+1', '90,255,150');
+    if (pc.minusTargets?.length && !state.armed) drawTouchMarks(pc.minusTargets, '−1', '255,70,90');
   }
 
   // dónde se quedará: la burbuja medio transparente, con un aro de luz que gira
@@ -2727,9 +3449,39 @@ function drawAim() {
 
 const MINE_GLOW = '#ff8c5a';
 
+/**
+ * Aviso en la mira sobre las +1 o −1 que tocaría la bola: un aro de su color
+ * (`rgb`) que parpadea y, si hay `text`, el «+1» o «−1» encima.
+ */
+function drawTouchMarks(cells, text, rgb) {
+  const pulse = 0.5 + 0.5 * Math.sin(state.time * 9);
+  for (const [r, c] of cells) {
+    const p = cellCenter(state.grid, r, c, R);
+    ctx.save();
+    ctx.shadowColor = `rgb(${rgb})`;
+    ctx.shadowBlur = 8 + 8 * pulse;
+    ctx.strokeStyle = `rgba(${rgb},${0.7 + 0.3 * pulse})`;
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, R + 2 + 1.5 * pulse, 0, Math.PI * 2);
+    ctx.stroke();
+    if (text) {
+      ctx.shadowBlur = 0;
+      ctx.font = '800 16px "Baloo 2", system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.lineWidth = 4;
+      ctx.strokeStyle = 'rgba(4,24,52,0.85)';
+      ctx.strokeText(text, p.x, p.y - R - 6);
+      ctx.fillStyle = `rgb(${rgb})`;
+      ctx.fillText(text, p.x, p.y - R - 6);
+    }
+    ctx.restore();
+  }
+}
+
 /** Color del aro y de la mira: el de la perla del cañón o el de la especial cargada. */
 function aimGlow() {
-  if (isRocket(state.armed)) return state.armed === SUPER_ROCKET ? '#ffd27a' : '#bff3ff';
+  if (isRocket(state.armed)) return '#bff3ff';
   if (state.armed === MINE) return MINE_GLOW;
   if (state.armed === RAINBOW) return '#ffffff';
   return COLORS[state.current]?.glow ?? '#bff3ff';
@@ -2942,54 +3694,21 @@ function svgImage(svg) {
 }
 const ready = (img) => img.complete && img.naturalWidth > 0;
 const heroImage = (key) => svgImage(animalArt(THEME_ART[key], { up: true }));
-const crownImage = () => svgImage(CROWN_SVG);
 
-const HOP_PERIOD = 2.6; // s entre «intentos de despegar»
-
-/** Ganas de despegar (0…1): sube justo antes de cada saltito y se mantiene durante él. */
-function rumbleAt(t) {
-  const k = (t % HOP_PERIOD) / HOP_PERIOD;
-  if (k < 0.4) return 0;
-  if (k < 0.62) return (k - 0.4) / 0.22;
-  if (k < 0.84) return 1;
-  if (k < 0.95) return 1 - (k - 0.84) / 0.11;
-  return 0;
-}
-
-/** Altura del saltito (0…1) en el instante t: quieto, salto, rebote pequeño. */
-function hopAt(t) {
-  const k = (t % HOP_PERIOD) / HOP_PERIOD;
-  if (k < 0.62) return 0;
-  if (k < 0.78) return Math.sin(((k - 0.62) / 0.16) * Math.PI);
-  if (k < 0.9) return 0.45 * Math.sin(((k - 0.78) / 0.12) * Math.PI);
-  return 0;
-}
 
 /**
- * El animal que hace de cohete. mode: 'idle' en el cañón (tiembla y da
- * saltitos, como si quisiera salir), 'calm' esperando, 'flight' volando. El
- * súper es algo más grande, con brillo dorado y corona.
+ * El animal que hace de cohete. mode: 'idle' en el cañón (flota despacio,
+ * sin temblar), 'calm' esperando, 'flight' volando.
  */
-function drawRocket(x, y, rot, scale, mode, sup = false) {
+function drawRocket(x, y, rot, scale, mode) {
   const t = state.time;
-  if (sup) scale *= 1.2;
-  const key = heroKey();
-  const img = heroImage(key);
+  const img = heroImage(heroKey());
   const size = R * 3.6 * scale; // el animal ocupa su cuadro de lado a lado
-  const halo = sup ? '255,214,90' : '190,240,255';
-  let ox = 0;
   let oy = 0;
   let wobble = 0;
   let boost = 0;
   if (mode === 'idle') {
-    // tembleque: varias frecuencias mezcladas para que no parezca un vaivén regular,
-    // y más fuerte cuanto más ganas tiene de salir
-    const hop = hopAt(t);
-    const shake = 1 + 1.4 * rumbleAt(t) + 1.2 * hop;
-    ox = (Math.sin(t * 57) + 0.6 * Math.sin(t * 91 + 1.3)) * 1.1 * shake;
-    oy = (Math.cos(t * 43) + 0.5 * Math.sin(t * 77)) * 0.8 * shake - hop * 9;
-    wobble = (Math.sin(t * 38) * 0.045 + Math.sin(t * 67 + 0.7) * 0.03) * shake;
-    boost = Math.max(hop, 0.5 * rumbleAt(t));
+    oy = Math.sin(t * 2.4) * 2; // flota en el agua, despacio
   } else if (mode === 'calm') {
     oy = Math.sin(t * 2.4) * 1.5;
   } else {
@@ -3001,12 +3720,12 @@ function drawRocket(x, y, rot, scale, mode, sup = false) {
   ctx.translate(x, y);
   ctx.rotate(rot);
 
-  // halo que late (dorado en el súper)
+  // halo que late
   if (mode !== 'calm') {
-    const gr = R * (sup ? 2.8 : 2.2) * scale;
+    const gr = R * 2.2 * scale;
     const g = ctx.createRadialGradient(0, 0, 0, 0, 0, gr);
-    g.addColorStop(0, `rgba(${halo},${0.3 + 0.15 * Math.sin(t * 4.8) + 0.25 * boost})`);
-    g.addColorStop(1, `rgba(${halo},0)`);
+    g.addColorStop(0, `rgba(190,240,255,${0.3 + 0.15 * Math.sin(t * 4.8) + 0.25 * boost})`);
+    g.addColorStop(1, 'rgba(190,240,255,0)');
     ctx.fillStyle = g;
     ctx.beginPath();
     ctx.arc(0, 0, gr, 0, Math.PI * 2);
@@ -3015,7 +3734,7 @@ function drawRocket(x, y, rot, scale, mode, sup = false) {
 
   // burbujas que suelta por detrás
   if (mode !== 'flight') {
-    ctx.strokeStyle = sup ? '#ffe9a6' : '#d6faff';
+    ctx.strokeStyle = '#d6faff';
     ctx.lineWidth = 1.2;
     for (let i = 0; i < 4; i++) {
       const ph = (t * (mode === 'idle' ? 1.1 : 0.6) + i / 4) % 1;
@@ -3028,27 +3747,21 @@ function drawRocket(x, y, rot, scale, mode, sup = false) {
     ctx.globalAlpha = 1;
   }
 
-  ctx.translate(ox, oy);
+  ctx.translate(0, oy);
   ctx.rotate(wobble);
   if (ready(img)) {
     // contorno blanco suave para que se lea sobre el fondo y las burbujas
-    ctx.shadowColor = sup ? 'rgba(255,214,90,0.95)' : 'rgba(255,255,255,0.9)';
+    ctx.shadowColor = 'rgba(255,255,255,0.9)';
     ctx.shadowBlur = 6;
     ctx.drawImage(img, -size / 2, -size / 2, size, size);
     ctx.shadowBlur = 0;
-    const crown = crownImage();
-    if (sup && ready(crown)) {
-      const cw = size * 0.46;
-      const top = -size / 2 + (artTop(THEME_ART[key], { up: true }) / 200) * size;
-      ctx.drawImage(crown, -cw / 2, top - cw * 0.5, cw, cw * (40 / 60));
-    }
   }
   ctx.restore();
 }
 
 /** El cohete en vuelo, con su estela de burbujas. */
 function drawRocketFlight(p) {
-  ctx.strokeStyle = p.super ? '#ffe27a' : '#d6faff';
+  ctx.strokeStyle = '#d6faff';
   ctx.lineWidth = 1.5;
   p.trail.forEach((q, i) => {
     if (i % 2) return;
@@ -3059,7 +3772,7 @@ function drawRocketFlight(p) {
     ctx.stroke();
   });
   ctx.globalAlpha = 1;
-  drawRocket(p.x, p.y, -p.angle + Math.PI / 2, 1, 'flight', p.super);
+  drawRocket(p.x, p.y, -p.angle + Math.PI / 2, 1, 'flight');
 }
 
 /** Arrastrando hasta el lanzador: el aro se pone rojo con una ✕ y un aviso. */
@@ -3146,11 +3859,13 @@ function drawShooter() {
   ctx.lineWidth = 4;
   ctx.strokeStyle = 'rgba(4,24,52,0.6)';
   ctx.strokeText(String(left), 0, 0);
+  // (al quitar una −1, en rojo)
+  const pulseTone = state.counterPulseBad ? '#ff6b85' : '#ffd75e';
   if (pulse > 0) {
-    ctx.shadowColor = 'rgba(255,210,80,1)';
+    ctx.shadowColor = hexA(pulseTone, 1);
     ctx.shadowBlur = 16 * pulse;
   }
-  ctx.fillStyle = pulse > 0.05 ? '#ffd75e' : left <= 5 ? '#ff6b85' : '#fff';
+  ctx.fillStyle = pulse > 0.05 ? pulseTone : left <= 5 ? '#ff6b85' : '#fff';
   ctx.fillText(String(left), 0, 0);
   ctx.restore();
   ctx.textBaseline = 'alphabetic';
@@ -3185,7 +3900,7 @@ function drawShooter() {
     };
     drawBubble(ctx, next.x, next.y, state.next, next.scale * (1 + 0.06 * h) * refill('next'));
     // con el cohete cargado, ocupa el sitio de la perla actual y apunta hacia donde se dispara
-    if (isRocket(state.armed)) drawRocket(current.x, current.y - 4, -state.angle + Math.PI / 2, current.scale / CURRENT_SCALE, 'idle', state.armed === SUPER_ROCKET);
+    if (isRocket(state.armed)) drawRocket(current.x, current.y - 4, -state.angle + Math.PI / 2, current.scale / CURRENT_SCALE, 'idle');
     else if (state.armed) drawSpecialBall(state.armed, current.x, current.y, current.scale);
     else drawBubble(ctx, current.x, current.y, state.current, current.scale * refill('current'));
   }
@@ -3216,7 +3931,8 @@ function drawScreenEffects() {
       ctx.arc(x, y, R * 1.3, 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
-      drawStarfish(ctx, x, y, 1.1 - 0.3 * k);
+      if (e.kind === 'plus') drawBubble(ctx, x, y, PLUS, 0.9 - 0.3 * k);
+      else drawStarfish(ctx, x, y, 1.1 - 0.3 * k);
       ctx.save();
       ctx.font = '800 20px "Baloo 2", system-ui, sans-serif';
       ctx.textAlign = 'left';
@@ -3236,8 +3952,8 @@ function drawScreenEffects() {
       ctx.strokeStyle = 'rgba(60,30,0,0.8)';
       const y = L.cy - L.r - 10 - 70 * k;
       ctx.strokeText(e.text, L.cx, y);
-      ctx.fillStyle = '#ffd75e';
-      ctx.shadowColor = 'rgba(255,210,80,0.9)';
+      ctx.fillStyle = e.color ?? '#ffd75e';
+      ctx.shadowColor = e.color ? hexA(e.color, 0.9) : 'rgba(255,210,80,0.9)';
       ctx.shadowBlur = 12;
       ctx.fillText(e.text, L.cx, y);
       ctx.restore();
@@ -3270,6 +3986,15 @@ function drawEffects() {
         ctx.fill();
       }
       ctx.globalAlpha = 1;
+    } else if (e.type === 'grow') {
+      // perla nueva de un coral: un aro de su color que se cierra sobre ella
+      if (e.t < 0) continue;
+      const k = e.t / e.life;
+      ctx.strokeStyle = hexA(COLORS[e.color].light, 1 - k);
+      ctx.lineWidth = 3 * (1 - k);
+      ctx.beginPath();
+      ctx.arc(e.x, e.y, R * (1.8 - 0.8 * k), 0, Math.PI * 2);
+      ctx.stroke();
     } else if (e.type === 'fall') {
       if (e.t < 0) {
         drawBubble(ctx, e.x, e.y, e.color); // aún esperando su turno en la cadena
@@ -3611,8 +4336,7 @@ for (const kind of SPECIALS) {
 
 ui.maps.addEventListener('click', () => {
   sfx.ensure();
-  if (state.inLevel) forfeitSuper(); // salir a medias es no terminar el nivel
-  showTheme(themeOf(state.levelIndex));
+  showGameMenu();
 });
 
 ui.mute.addEventListener('click', () => {
@@ -3622,9 +4346,12 @@ ui.mute.addEventListener('click', () => {
 });
 
 // Con ?debug en la URL se puede tocar el estado desde la consola del navegador.
-if (new URLSearchParams(location.search).has('debug')) window.bubblePop = { state, startLevel, showMenu, award, giveSpecial: (kind = ROCKET) => {
+if (new URLSearchParams(location.search).has('debug')) window.bubblePop = { state, startLevel, startChallenge, showMenu, award, giveSpecial: (kind = ROCKET) => {
     state.specials = addSpecial(state.specials, kind);
     updateSpecials(kind);
+  }, setProgress: (kind, n) => {
+    state.bowls = normalizeProgress({ ...state.bowls, [kind]: n });
+    updateSpecials();
   } };
 
 // Primera visita: cómo se juega. Si ya ha jugado: directo a los mapas.

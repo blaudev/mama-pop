@@ -31,7 +31,7 @@
           <span class="tank-flag" aria-hidden="true"></span>
         </div>
         <div class="left"><span id="left" class="left-value">0</span><span class="left-label">quedan</span></div>
-        <button id="maps" class="icon-btn" type="button" aria-label="Volver a los niveles">☰</button>
+        <button id="maps" class="icon-btn" type="button" aria-label="Menú">☰</button>
         <button id="mute" class="icon-btn" type="button" aria-label="Silenciar">🔊</button>
       </header>
 
@@ -40,13 +40,13 @@
 
         <nav class="specials" aria-label="Bolas especiales">
           <button id="special-rocket" class="special rocket" type="button" aria-pressed="false" aria-label="Cohete: quedan 0" disabled>
-            <span class="fill" aria-hidden="true"></span>
+            <span class="bowl" aria-hidden="true"><span class="water"></span></span>
             <!-- el animal de la zona; lo pone game.js al empezar cada nivel -->
             <span id="rocket-art" class="icon hero" aria-hidden="true"></span>
             <span id="rocket-count" class="count">0</span>
-            <span id="rocket-charge" class="charge" aria-hidden="true">0/10</span>
           </button>
           <button id="special-mine" class="special mine" type="button" aria-pressed="false" aria-label="Mina: quedan 0" disabled>
+            <span class="bowl" aria-hidden="true"><span class="water"></span></span>
             <svg class="icon" viewBox="0 0 100 100" aria-hidden="true">
               <defs>
                 <radialGradient id="mine-shine" cx="0.35" cy="0.3"><stop offset="0" stop-color="#8a5ab8" stop-opacity="0.9" /><stop offset="1" stop-color="#2b1838" stop-opacity="0" /></radialGradient>
@@ -66,6 +66,7 @@
             <span id="mine-count" class="count">0</span>
           </button>
           <button id="special-rainbow" class="special rainbow" type="button" aria-pressed="false" aria-label="Perla arcoíris: quedan 0" disabled>
+            <span class="bowl" aria-hidden="true"><span class="water"></span></span>
             <svg class="icon" viewBox="0 0 100 100" aria-hidden="true">
               <defs>
                 <clipPath id="rainbow-pearl"><circle cx="50" cy="52" r="25" /></clipPath>
@@ -85,6 +86,9 @@
             <span id="rainbow-count" class="count">0</span>
           </button>
         </nav>
+
+        <!-- los +1 que vuelan a las peceras de las ayudas y el humo cuando se vacían -->
+        <div id="fly" class="fly-layer" aria-hidden="true"></div>
 
         <div id="prize" class="prize-layer" aria-hidden="true"></div>
 

@@ -22,17 +22,8 @@ import {
   colorsToAvoid,
   chooseColor,
   reachableColors,
-  earnsRocket,
   rocketPath,
-  SUPER_ROCKET,
-  SUPER_CHARGE,
-  SUPER_ROCKET_REACH,
-  chargeRocket,
-  normalizeCharge,
-  armRocket,
-  loseSuper,
   SPECIALS_MAX,
-  specialMax,
   fireRocket,
   ROCKET,
   addSpecial,
@@ -45,7 +36,10 @@ import {
   placeMine,
   rainbowColor,
   placeRainbow,
-  earnedSpecials,
+  advanceProgress,
+  normalizeProgress,
+  GOALS,
+  RAINBOW_GROUP,
   anchorValue,
   anchorDir,
   isAnchor,
@@ -360,10 +354,6 @@ test('chooseColor evita los colores pedidos si hay otros en el tablero', () => {
 
 // ── Cohete ───────────────────────────────────────────────────────────────
 
-test('earnsRocket: se gana cada 6 disparos seguidos explotando algo', () => {
-  assert.deepEqual([0, 1, 3, 5, 6, 7, 9, 12].map(earnsRocket), [false, false, false, false, true, false, false, true]);
-});
-
 test('rocketPath: recto hacia arriba abre una franja de unas 3 burbujas de ancho', () => {
   // 5 columnas, filas sin desplazar en las pares; la columna 2 de las filas pares queda en x = 50
   const g = gridFrom(['11111', '2222.', '33333', '4444.', '55555']);
@@ -378,17 +368,6 @@ test('rocketPath: recto hacia arriba abre una franja de unas 3 burbujas de ancho
   assert.deepEqual(cells.map((c) => c.row), [4, 4, 4, 3, 3, 2, 2, 2, 1, 1, 0, 0, 0]);
   assert.equal(Math.round(points[1].x), 50);
   assert.equal(points[1].y, -20);
-});
-
-test('rocketPath: el supercohete abre una franja más ancha que el cohete', () => {
-  const g = gridFrom(['1111111', '222222.', '3333333']);
-  const start = { x: 70, y: 200 }; // columna 3 de las filas pares
-  const normal = rocketPath(g, start, Math.PI / 2, R, 140, -20);
-  const big = rocketPath(g, start, Math.PI / 2, R, 140, -20, SUPER_ROCKET_REACH * R);
-  const cols = (shot, row) => shot.cells.filter((c) => c.row === row).map((c) => c.col).sort();
-  assert.deepEqual(cols(normal, 2), [2, 3, 4]);
-  assert.deepEqual(cols(big, 2), [1, 2, 3, 4, 5]);
-  assert.ok(big.cells.length > normal.cells.length);
 });
 
 test('rocketPath: no rebota, sale por el lado', () => {
@@ -456,75 +435,17 @@ test('normalizeSpecials: recorta los inventarios guardados antes del máximo', (
   assert.deepEqual(normalizeSpecials({ rocket: 312, mine: 140, rainbow: 2 }), { rocket: 5, mine: 5, rainbow: 2 });
 });
 
-// ── Supercohete ──────────────────────────────────────────────────────────
+// ── Supercohete (quitado) ────────────────────────────────────────────────
 
-test('chargeRocket: sube con cada disparo que explota, vuelve a 0 al fallar', () => {
-  assert.deepEqual(chargeRocket(0, 3), { charge: 1, full: false });
-  assert.deepEqual(chargeRocket(4, 5), { charge: 5, full: false });
-  assert.deepEqual(chargeRocket(7, 0), { charge: 0, full: false }, 'un fallo la vacía');
+test('normalizeSpecials: los supercohetes guardados de antes se ignoran', () => {
+  assert.deepEqual(normalizeSpecials({ rocket: 2, superRocket: 1 }), { rocket: 2 });
+  assert.deepEqual(normalizeSpecials({ superRocket: 4 }), {});
 });
 
-test('chargeRocket: al llenarse da un supercohete y empieza de nuevo', () => {
-  assert.equal(SUPER_CHARGE, 20);
-  let charge = 0;
-  const fulls = [];
-  for (let i = 1; i <= 40; i++) {
-    const res = chargeRocket(charge, 3);
-    charge = res.charge;
-    if (res.full) fulls.push(i);
-  }
-  assert.deepEqual(fulls, [20, 40]);
-  assert.equal(charge, 0);
-});
-
-test('chargeRocket: con un supercohete guardado la carga no se mueve, ni al acertar ni al fallar', () => {
-  assert.deepEqual(chargeRocket(0, 4, { holding: true }), { charge: 0, full: false });
-  assert.deepEqual(chargeRocket(0, 0, { holding: true }), { charge: 0, full: false });
-  assert.deepEqual(chargeRocket(9, 4, { holding: true }), { charge: 9, full: false }, 'no da otro');
-});
-
-test('addSpecial: del supercohete solo se guarda uno', () => {
-  assert.equal(specialMax(SUPER_ROCKET), 1);
-  assert.deepEqual(addSpecial({}, SUPER_ROCKET), { superRocket: 1 });
-  assert.deepEqual(addSpecial({ superRocket: 1 }, SUPER_ROCKET), { superRocket: 1 });
-  assert.deepEqual(normalizeSpecials({ superRocket: 4 }), { superRocket: 1 });
-});
-
-test('normalizeCharge: solo enteros entre 0 y SUPER_CHARGE - 1', () => {
-  assert.equal(normalizeCharge(7), 7);
-  assert.equal(normalizeCharge(0), 0);
-  assert.equal(normalizeCharge(19), 19);
-  assert.equal(normalizeCharge(20), 0);
-  assert.equal(normalizeCharge(-1), 0);
-  assert.equal(normalizeCharge('3'), 0);
-  assert.equal(normalizeCharge(null), 0);
-});
-
-test('armRocket: con la mejora, el cohete sale como supercohete', () => {
-  assert.equal(armRocket(null, { rocket: 2 }), ROCKET);
-  assert.equal(armRocket(null, { rocket: 2, superRocket: 1 }), SUPER_ROCKET);
-  assert.equal(armRocket(MINE, { rocket: 1, superRocket: 1 }), SUPER_ROCKET, 'cambia la mina por el cohete');
-});
-
-test('armRocket: sin cohetes no carga nada, aunque se tenga la mejora', () => {
-  assert.equal(armRocket(null, { superRocket: 1 }), null);
-  assert.equal(armRocket(MINE, { superRocket: 1 }), MINE);
-});
-
-test('armRocket: si ya hay un cohete cargado, lo descarga', () => {
-  assert.equal(armRocket(ROCKET, { rocket: 1 }), null);
-  assert.equal(armRocket(SUPER_ROCKET, { rocket: 1, superRocket: 1 }), null);
-});
-
-test('loseSuper: quita la mejora y deja lo demás', () => {
-  const inv = { rocket: 2, mine: 1, superRocket: 1 };
-  assert.deepEqual(loseSuper(inv), { rocket: 2, mine: 1 });
-  assert.deepEqual(inv, { rocket: 2, mine: 1, superRocket: 1 }, 'sin tocar el original');
-  assert.deepEqual(loseSuper({ rocket: 1 }), { rocket: 1 });
-});
-
-test('normalizeSpecials: también guarda supercohetes', () => {
-  assert.deepEqual(normalizeSpecials({ superRocket: 1 }), { superRocket: 1 });
+test('addSpecial: del cohete se guardan como mucho SPECIALS_MAX, como de las demás', () => {
+  let inv = {};
+  for (let i = 0; i < SPECIALS_MAX + 2; i++) inv = addSpecial(inv, ROCKET);
+  assert.deepEqual(inv, { rocket: SPECIALS_MAX });
 });
 
 // ── Mina ─────────────────────────────────────────────────────────────────
@@ -593,20 +514,52 @@ test('placeRainbow: sin vecinas usa el color de reserva', () => {
 
 // ── Premios ──────────────────────────────────────────────────────────────
 
-test('earnedSpecials: cohete por racha de 6, mina al explotar 5 o más, arcoíris si caen 10 o más', () => {
-  assert.deepEqual(earnedSpecials(0, 0, 0), [], 'un disparo que no explota nada no da nada');
-  assert.deepEqual(earnedSpecials(1, 3, 0), [], 'un grupo de 3 ya no da mina');
-  assert.deepEqual(earnedSpecials(3, 3, 0), [], 'una racha de 3 ya no da cohete');
-  assert.deepEqual(earnedSpecials(1, 5, 0), [MINE], 'explotar 5 de golpe da una mina');
-  assert.deepEqual(earnedSpecials(1, 3, 9), [], 'que caigan 9 no basta');
-  assert.deepEqual(earnedSpecials(1, 3, 10), [RAINBOW]);
-  assert.deepEqual(earnedSpecials(6, 3, 0), [ROCKET]);
-  assert.deepEqual(earnedSpecials(12, 7, 12), [ROCKET, MINE, RAINBOW]);
+test('GOALS: 20 aciertos seguidos para el cohete, 10 racimos para la mina, 4 grupos de 5 para el arcoíris', () => {
+  assert.deepEqual(GOALS, { [ROCKET]: 20, [MINE]: 10, [RAINBOW]: 4 });
+  assert.equal(RAINBOW_GROUP, 5);
 });
 
-test('earnedSpecials: con la carga llena, el cohete es un supercohete', () => {
-  assert.deepEqual(earnedSpecials(4, 3, 0, true), [SUPER_ROCKET], 'sin racha de cohete, también');
-  assert.deepEqual(earnedSpecials(12, 5, 0, true), [SUPER_ROCKET, MINE], 'no da además un cohete normal');
+test('advanceProgress: cada hito llena un poco su pecera', () => {
+  assert.deepEqual(advanceProgress({}, {}, 3, 0).filled, [ROCKET], 'un acierto de 3 solo suma al cohete');
+  assert.deepEqual(advanceProgress({}, {}, 3, 1).filled, [ROCKET, MINE], 'si cae algo es un racimo: suma a la mina');
+  assert.deepEqual(advanceProgress({}, {}, 5, 0, 5).filled, [ROCKET, RAINBOW], 'juntar la bola con un grupo de 5 suma al arcoíris');
+  assert.deepEqual(advanceProgress({}, {}, 4, 0, 4).filled, [ROCKET], 'un grupo de 4 ya no basta');
+  assert.deepEqual(advanceProgress({}, {}, 6, 8, 6).filled, [ROCKET, MINE, RAINBOW]);
+  assert.deepEqual(advanceProgress({ rocket: 4, mine: 2, rainbow: 1 }, {}, 5, 2, 5).progress, { rocket: 5, mine: 3, rainbow: 2 });
+});
+
+test('advanceProgress: el arcoíris solo cuenta el grupo al que se une la bola, no lo que rompen anclas o medusas', () => {
+  // la bola se une a 3 de su color, pero un ancla rompe 9 más: 12 rotas, grupo de 3
+  assert.deepEqual(advanceProgress({}, {}, 12, 0, 3).filled, [ROCKET]);
+  assert.deepEqual(advanceProgress({}, {}, 12, 0).filled, [ROCKET], 'sin grupo, no suma');
+});
+
+test('advanceProgress: al completar la pecera se gana la ayuda y la pecera vuelve a cero', () => {
+  const step = advanceProgress({ rocket: 19, mine: 9, rainbow: 3 }, {}, 5, 3, 5);
+  assert.deepEqual(step.earned, [ROCKET, MINE, RAINBOW]);
+  assert.deepEqual(step.progress, { rocket: 0, mine: 0, rainbow: 0 });
+  assert.deepEqual(advanceProgress({ rocket: 18 }, {}, 3, 0).earned, [], 'a 19 todavía no');
+});
+
+test('advanceProgress: fallar vacía solo la pecera del cohete', () => {
+  const step = advanceProgress({ rocket: 7, mine: 4, rainbow: 2 }, {}, 0, 0);
+  assert.deepEqual(step.progress, { rocket: 0, mine: 4, rainbow: 2 });
+  assert.deepEqual(step.drained, [ROCKET]);
+  assert.deepEqual(step.filled, []);
+  assert.deepEqual(advanceProgress({ mine: 4 }, {}, 0, 0).drained, [], 'si estaba vacía no hay nada que vaciar');
+});
+
+test('advanceProgress: con el máximo guardado, esa pecera no se llena', () => {
+  const step = advanceProgress({ mine: 9 }, { mine: SPECIALS_MAX }, 3, 2);
+  assert.deepEqual(step.filled, [ROCKET]);
+  assert.deepEqual(step.earned, []);
+  assert.equal(step.progress.mine, 9);
+});
+
+test('normalizeProgress: solo enteros entre 0 y la meta menos uno, de ayudas conocidas', () => {
+  assert.deepEqual(normalizeProgress(null), {});
+  assert.deepEqual(normalizeProgress({ rocket: 5, mine: 2.5, rainbow: 4, superRocket: 2 }), { rocket: 5, rainbow: 3 });
+  assert.deepEqual(normalizeProgress({ rocket: -1, mine: '4' }), {});
 });
 
 test('normalizeSpecials: también guarda minas y perlas arcoíris', () => {
@@ -642,14 +595,25 @@ test('anchorRay: una sola dirección, sin incluir la contraria', () => {
   assert.deepEqual(anchorRay(g, 0, 2, 5), [[1, 1], [2, 1], [3, 0], [4, 0]]);
 });
 
-test('placeBubble: tocar un ancla rompe solo hacia donde apunta', () => {
+test('placeBubble: tocar un ancla rompe solo hacia donde apunta, y la bola desaparece', () => {
   // ancla en (2, 2) apuntando a la derecha (C); la bola acaba en (3, 1), vecina del ancla
   const g = gridWithAnchors(['12345', '5432.', '13C24', '.....']);
   const res = placeBubble(g, 3, 1, 0);
-  assert.deepEqual(sorted(res.popped.map((b) => [b.row, b.col])), sorted([[2, 2], [2, 3], [2, 4]]));
+  // la bola se gasta en hacer saltar el ancla: es un tiro válido, no se queda pegada
+  assert.deepEqual(sorted(res.popped.map((b) => [b.row, b.col])), sorted([[3, 1], [2, 2], [2, 3], [2, 4]]));
+  assert.equal(g.cells[3][1], null, 'la bola no se queda en el tablero');
   assert.deepEqual(res.anchors, [[2, 2, 2]]);
   assert.equal(g.cells[2][1], 3, 'lo de detrás de la flecha sigue');
   assert.equal(g.cells[0][2], 3, 'lo de arriba sigue');
+});
+
+test('placeBubble: si la bola toca un ancla y además hace grupo, explota con su grupo', () => {
+  // la bola (1) acaba en (3, 0), junto a dos 1 y al ancla C de (2, 1)
+  const g = gridWithAnchors(['22222', '1222.', '1C222', '.....']);
+  const res = placeBubble(g, 3, 0, 1);
+  const popped = sorted(res.popped.map((b) => [b.row, b.col]));
+  for (const cell of [[3, 0], [2, 0], [1, 0], [2, 1]]) assert.ok(popped.includes(cell.join()), `${cell} rota`);
+  assert.equal(g.cells[3][0], null);
 });
 
 test('placeBubble: sin tocar ningún ancla, todo como siempre', () => {

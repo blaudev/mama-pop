@@ -11,7 +11,8 @@ import {
   simulateShot,
   colorsInView,
   colorsOf,
-  isEmpty,
+  isCleared,
+  cloneGrid,
   neighbors,
   lowestOccupiedRow,
   reachesLauncher,
@@ -21,8 +22,7 @@ import {
   chooseColor,
   reachableColors,
   visibleRows,
-  rotateAnchors,
-  rotateChameleons,
+  endTurn,
 } from '../src/logic.js';
 import { fileURLToPath } from 'node:url';
 import { BOARD, LEVELS, parseMap } from '../src/levels.js';
@@ -37,14 +37,15 @@ export function mulberry32(a) {
   };
 }
 
-const cloneGrid = (g) => ({ ...g, cells: g.cells.map((row) => row.slice()) });
-
+// Las +1 que toca la bola devuelven el disparo y las −1 cuestan uno: el bot
+// busca las primeras y evita las segundas.
 function evaluate(grid, cell, color, lowest, visible) {
   const g = cloneGrid(grid);
   const res = placeBubble(g, cell.row, cell.col, color, { visible });
-  if (res.popped.length) return 100 + res.popped.length + res.dropped.length * 1.5;
+  const shots = res.refund * 30 - res.penalty * 40;
+  if (res.popped.length) return 100 + res.popped.length + res.dropped.length * 1.5 + shots;
   const same = neighbors(grid, cell.row, cell.col).filter(([r, c]) => colorsOf(grid.cells[r][c]).includes(color)).length;
-  return same * 5 - Math.max(0, cell.row - lowest) * 4 - cell.row * 0.01;
+  return same * 5 - Math.max(0, cell.row - lowest) * 4 - cell.row * 0.01 + shots;
 }
 
 export function playLevel(level, { seed = 1, angles = 80, maxShots = 2000 } = {}) {
@@ -63,12 +64,14 @@ export function playLevel(level, { seed = 1, angles = 80, maxShots = 2000 } = {}
   let current = pick();
   let next = pick([current]);
   let shots = 0;
-  // Las estrellas de mar devuelven disparos: el límite tiene que cubrir lo más
-  // que se llega a deber en algún momento (disparos hechos menos devueltos).
+  // Las estrellas de mar y las +1 devuelven disparos y las −1 quitan uno: el
+  // límite tiene que cubrir lo más que se llega a deber en algún momento
+  // (disparos hechos menos devueltos más quitados).
   let bonus = 0;
   let peak = 0;
 
-  while (!isEmpty(grid)) {
+  // gana cuando no queda nada que cuente: las piedras y transparentes se pueden quedar, como en el juego
+  while (!isCleared(grid)) {
     if (shots >= maxShots) return { won: false, shots: peak, reason: 'demasiados disparos' };
     const start = { x: BOARD.shooterX, y: BOARD.shooterY + cam };
     const lowest = lowestOccupiedRow(grid);
@@ -87,13 +90,13 @@ export function playLevel(level, { seed = 1, angles = 80, maxShots = 2000 } = {}
     }
     if (best.swapped) [current, next] = [next, current];
     const res = placeBubble(grid, best.cell.row, best.cell.col, current, { visible });
-    rotateAnchors(grid); // tras cada disparo las flechas giran, como en el juego
-    rotateChameleons(grid); // y los camaleones cambian de color
     history = [...history.slice(-3), { color: current, popped: res.popped.length > 0 }];
     shots++;
+    // tras cada disparo, como en el juego: las flechas giran, los camaleones cambian y los corales crecen
+    endTurn(grid, shots, visible);
     peak = Math.max(peak, shots - bonus);
     bonus += res.bonus ?? 0;
-    if (isEmpty(grid)) break;
+    if (isCleared(grid)) break;
     if (reachesLauncher(grid, cam, R, BOARD.launcherTop)) return { won: false, shots: peak, reason: 'lanzador' };
     cam = nextCamera(cam, grid, R, BOARD.frontY, BOARD.blockPx);
     const cs = colorsInView(grid, visibleRows(cam, BOARD.height, R));
@@ -103,8 +106,9 @@ export function playLevel(level, { seed = 1, angles = 80, maxShots = 2000 } = {}
     current = cs.includes(next) && !(canAvoid && avoid.includes(next)) ? next : pick();
     next = pick([fired, current]);
   }
-  // `shots`: el límite de disparos que hace falta; `used`: los que gasta de verdad (para las estrellas del final)
-  return { won: true, shots: peak, used: shots - bonus };
+  // `shots`: el límite de disparos que hace falta; `used`: los que gasta de verdad (para las estrellas del
+  // final); `fired`: los que dispara
+  return { won: true, shots: peak, used: shots - bonus, fired: shots };
 }
 
 // Ejecutado directamente: estadísticas por mapa.
