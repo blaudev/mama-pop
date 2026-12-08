@@ -1263,6 +1263,7 @@ const state = {
   streak: 0, // disparos seguidos que explotan algo
   history: [], // últimos disparos { color, popped }, para no repetir colores sin sentido
   specials: normalizeSpecials(store.get('specials', null)), // bolas especiales guardadas: { rocket: 2 }; pasan de un mapa a otro
+  lastLevel: store.get('last-level', null), // el último nivel jugado (sin contar Retos): se marca en su camino
   bowls: normalizeProgress(store.get('bowls', null)), // lo que lleva cada pecera para la siguiente ayuda: { rocket: 7 } (no confundir con progress: las estrellas)
   armed: null, // especial cargada en el cañón (ROCKET, MINE, RAINBOW) o null
   hover: false, // ratón (o dedo) sobre el lanzador
@@ -1319,6 +1320,7 @@ function ensureColorsValid() {
 function startLevel(index, { challenge = null } = {}) {
   state.levelIndex = index;
   state.challenge = challenge;
+  if (!challenge) { state.lastLevel = index; store.set('last-level', index); }
   heroImage(heroKey()); // el animal que hace de cohete, cargado antes de que haga falta
   state.grid = parseMap(LEVELS[index].map);
   state.startBubbles = bubblesLeft(state.grid);
@@ -2020,11 +2022,13 @@ function showTheme(t) {
     const isNext = tp.next === i;
     const locked = !tp.open[i];
     const boss = i === LEVELS_PER_THEME - 1;
-    const cls = ['node', isDone && 'done', isNext && 'next', locked && 'locked', boss && 'boss'].filter(Boolean).join(' ');
-    const label = `Nivel ${i + 1}: ${level.name}, ${locked ? 'bloqueado' : isDone ? `${tp.best[i]} de 3 estrellas` : 'siguiente'}`;
+    const isLast = state.lastLevel === first + i;
+    const cls = ['node', isDone && 'done', isNext && 'next', locked && 'locked', boss && 'boss', isLast && 'last'].filter(Boolean).join(' ');
+    const label = `Nivel ${i + 1}: ${level.name}, ${locked ? 'bloqueado' : isDone ? `${tp.best[i]} de 3 estrellas` : 'siguiente'}${isLast ? ', el último que jugaste' : ''}`;
     return `<div class="${cls}" style="left:${(p.x / W) * 100}%; top:${(p.y / SCREEN_H) * 100}%">
       <button type="button" data-action="level" data-arg="${first + i}" ${locked ? 'disabled' : ''} ${isNext ? 'data-focus' : ''} aria-label="${esc(label)}">${locked ? LOCK : i + 1}</button>
       ${isDone ? `<span class="node-stars">${starText(tp.best[i])}</span>` : ''}
+      ${isLast ? `<span class="node-last" aria-hidden="true">Último</span>` : ''}
     </div>`;
   }).join('');
 

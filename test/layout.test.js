@@ -131,3 +131,18 @@ test('el Reto queda por debajo del nombre de la zona y no tapa los niveles', () 
   assert.match(game, /const CHALLENGE_SPOT = \{ x: 330, y: 266 \};/);
   assert.match(game, /y: Math\.round\(566 - i \* 33\),/);
 });
+
+test('el camino marca el último nivel jugado, también tras recargar', () => {
+  // startLevel lo guarda (los Retos no cuentan) y showTheme lo marca
+  const start = game.slice(game.indexOf('function startLevel('), game.indexOf('function startLevel(') + 600);
+  assert.match(start, /if \(!challenge\) \{ state\.lastLevel = index; store\.set\('last-level', index\); \}/);
+  assert.match(game, /lastLevel: store\.get\('last-level', null\)/);
+  const theme = game.slice(game.indexOf('function showTheme('), game.indexOf('let foot;'));
+  assert.match(theme, /const isLast = state\.lastLevel === first \+ i;/);
+  assert.match(theme, /isLast && 'last'/);
+  assert.match(theme, /<span class="node-last" aria-hidden="true">Último<\/span>/);
+  assert.match(theme, /isLast \? ', el último que jugaste' : ''/);
+  assert.match(css, /\.node\.last button \{/);
+  assert.match(css, /\.node-last \{/);
+  assert.match(css, /\.node\.boss \.node-last \{[^}]*left: calc\(100% \+ 8px\)/); // el 10 no pisa la zona
+});

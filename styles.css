@@ -1504,6 +1504,57 @@ canvas {
   animation: node-pulse 1.6s ease-in-out infinite;
 }
 
+.node.last button {
+  box-shadow: 0 0 0 2.5px var(--brass), 0 0 0 5px #fff, 0 4px 10px rgba(0, 0, 0, 0.35);
+}
+
+.node.boss.last button {
+  box-shadow: 0 0 0 3px var(--brass), 0 0 0 6px #fff, 0 6px 14px rgba(0, 0, 0, 0.4);
+}
+
+/* El último nivel jugado: un cartelito encima, para volver atrás en el camino */
+.node-last {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: #fff;
+  color: #06213f;
+  font: 800 10px / 1.2 var(--font);
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+  white-space: nowrap;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
+  pointer-events: none;
+}
+
+.node-last::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 100%;
+  transform: translateX(-50%);
+  border: 4px solid transparent;
+  border-top-color: #fff;
+}
+
+/* En el 10, encima está el nombre de la zona: el cartel va a la derecha */
+.node.boss .node-last {
+  bottom: auto;
+  top: 50%;
+  left: calc(100% + 8px);
+  transform: translateY(-50%);
+}
+
+.node.boss .node-last::after {
+  left: auto;
+  right: 100%;
+  top: 50%;
+  transform: translateY(-50%);
+  border-top-color: transparent;
+  border-right-color: #fff;
+}
+
 .node.locked button {
   background: rgba(4, 24, 52, 0.7);
   box-shadow: inset 0 0 0 2px rgba(138, 164, 189, 0.45);
