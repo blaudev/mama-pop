@@ -215,7 +215,9 @@ Los niveles van en 40 temáticas de animales de 10 niveles cada una, repartidas 
 más profundas y difíciles: primeras aguas, mar tropical, manglar, bosque de kelp, mar abierto, mar helado, la fosa
 y volcán submarino. Dentro de cada temática la dificultad sube del nivel 1 al 10, y se juegan en orden: al terminar
 una temática se abre la siguiente (y una que ya tiene niveles ganados sigue abierta aunque se añadan animales antes).
-La pantalla de animales enseña el progreso de cada uno y, al entrar, se ve el camino de sus 10 niveles. El orden y las
+La pantalla de animales enseña el progreso de cada uno y, al entrar, se ve el camino de sus 10 niveles. En el camino,
+un cartel «Último» marca el último nivel jugado (sin contar Retos; se guarda en `last-level`), para volver atrás
+fácilmente. El orden y las
 zonas están en `ZONES` de `src/levels.js`. Los 12 primeros animales (nombres en `src/levels.js`, dibujos en
 `src/animals.js`, fondos en `SCENES` de `src/game.js`) llevan todo eso de los 28 nuevos en `src/zones/`.
 
