@@ -121,21 +121,26 @@ con «−1»; con la mina marca lo que rompe de verdad (sin las piedras).
 **Qué especiales lleva cada nivel:** los niveles 1 y 2 de cada temática no llevan ninguna. Del 3.º al 6.º llevan
 un solo tipo cada uno, que va rotando entre los que tiene la temática; del 7.º al 10.º se mezclan 2, 2, 3 y 4 tipos.
 Cuanto más alto el nivel, más especiales. Las anclas, las de dos golpes y las bicolores salen desde la Tortuga; las
-demás se estrenan por zonas, de las más fáciles a las más difíciles (`NEW_IN_ZONE` en `tools/generate-maps.js`):
+demás se estrenan una por animal, del 2.º al 13.º, de las más fáciles a las más difíciles (`NEW_IN_THEME` en
+`tools/generate-maps.js`), para que desde el principio se vea algo nuevo a menudo:
 
-| Zona             | Estrena                   |
-| ---------------- | ------------------------- |
-| Mar tropical     | estrella de mar y +1      |
-| Manglar          | erizo y piedra            |
-| Bosque de kelp   | camaleón y transparente   |
-| Mar abierto      | medusa y pez globo        |
-| Mar helado       | −1 y coral                |
-| La fosa          | candado y llave           |
-| Volcán submarino | perla reina               |
+| Animal              | Estrena         |
+| ------------------- | --------------- |
+| 2 Pulpo             | +1              |
+| 3 Caballito de mar  | estrella de mar |
+| 4 Medusa            | medusa          |
+| 5 Ballena           | piedra          |
+| 6 Pez payaso        | erizo           |
+| 7 Cangrejo          | transparente    |
+| 8 Pez globo         | pez globo       |
+| 9 Pez loro          | camaleón        |
+| 10 Pez ángel        | −1              |
+| 11 Cocodrilo        | coral           |
+| 12 Manatí           | candado y llave |
+| 13 Pez arquero      | perla reina     |
 
-Desde su zona salen en esa y en las siguientes; la zona que estrena alguna las pone las primeras, en el 3.er y el
-4.º nivel de cada animal, y luego sigue con las demás desde un sitio distinto en cada animal. En el volcán entran
-las 15 en la rotación. La primera vez que una de las nuevas sale en un mapa, una tarjeta explica qué hace. Las que
+Desde su animal salen en ese y en los siguientes; el animal que estrena una la pone en su 3.er nivel, y luego sigue
+con las demás desde un sitio distinto en cada animal. Desde el animal 13 entran las 15 en la rotación. La primera vez que una de las nuevas sale en un mapa, una tarjeta explica qué hace. Las que
 más ayudan salen menos, para que no regalen el nivel: el ancla, la estrella y la perla reina valen por 3; la medusa,
 el pez globo y la +1, por 2; las demás (−1, piedra, coral, transparente, candado…), por 1 (`SPECIAL_WEIGHT`).
 
@@ -144,7 +149,8 @@ piden dos disparos), del tamaño y de los disparos justos, con un margen sobre l
 fáciles al 5 % en los difíciles. Cada nivel de una temática tiene su receta (ver «Temáticas»).
 
 **Reto:** al ganar los 10 niveles de un animal, su camino tiene un nodo más después del 10.º: el Reto, de oro, más
-grande y con un trofeo. Repite tu mejor jugada de ese animal (el nivel en el que más disparos te sobraron sobre su
+grande y con un trofeo. Además, cada vez que ganas el nivel 10, la pantalla de victoria ofrece primero «Jugar el
+Reto», antes de pasar al siguiente animal. Repite tu mejor jugada de ese animal (el nivel en el que más disparos te sobraron sobre su
 límite) con menos disparos: un 5 % menos que tu mejor marca (al menos uno menos), pero nunca menos de los que
 necesita el bot (`need` en `src/maps.js`). Su tarjeta, dorada, lo explica: «Tu mejor jugada fue en «Corriente»: lo
 pasaste con 40 disparos. Supérala con 38». Se puede repetir: al superarlo, esa es tu nueva mejor jugada, así que el
@@ -228,14 +234,14 @@ Tortuga y unas 290 al final) y burbujas especiales:
 | ----- | ------- | ---------- | ------ | ---------- | ----- |
 | 1     | 2       | 4 %        | 0,45   | —          | —     |
 | 2     | 3       | 3 %        | 0,55   | —          | —     |
-| 3     | 3       | 12 %       | 0,6    | 4 %        | 1     |
-| 4     | 3       | 12 %       | 1,2    | 5 %        | 1     |
-| 5     | 4       | 13 %       | 1,26   | 6 %        | 1     |
-| 6     | 4       | 14 %       | 1,32   | 7 %        | 1     |
-| 7     | 4       | 16 %       | 1,38   | 8 %        | 2     |
-| 8     | 5       | 17 %       | 1,44   | 9 %        | 2     |
-| 9     | 5       | 18 %       | 1,5    | 10 %       | 3     |
-| 10    | 6       | 25 %       | 1,7    | 12 %       | 4     |
+| 3     | 3       | 12 %       | 0,6    | 6 %        | 1     |
+| 4     | 3       | 12 %       | 1,2    | 7 %        | 1     |
+| 5     | 4       | 13 %       | 1,26   | 8 %        | 1     |
+| 6     | 4       | 14 %       | 1,32   | 9 %        | 1     |
+| 7     | 4       | 16 %       | 1,38   | 11 %       | 2     |
+| 8     | 5       | 17 %       | 1,44   | 12 %       | 2     |
+| 9     | 5       | 18 %       | 1,5    | 14 %       | 3     |
+| 10    | 6       | 25 %       | 1,7    | 16 %       | 4     |
 
 El 1.º es corto y con 2 colores; el 2.º, con 3 y casi todas las perlas con pareja; el 3.º, igual pero con menos
 parejas; el 4.º, como el 3.º con el doble de burbujas; del 5.º al 8.º, a medio camino entre el 4.º y el 9.º; el 9.º,
