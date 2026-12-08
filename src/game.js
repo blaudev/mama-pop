@@ -75,6 +75,7 @@ import { THEME_ART, animalSvg } from './animals.js';
 import { startDiveSea, divePos, divePath, mix } from './dive.js';
 import { DEDICATION, MOM_SVG, CLOUD_SVG, HANDSOME_SVG, WINE_SVG } from './dedication.js';
 import { isDeliberateShot } from './input.js';
+import { bounceShot, bounceScore } from './bounce.js';
 import { celebrate, animalArt, prizeTitle } from './prize.js';
 
 // los dibujos de los animales nuevos están en src/zones/
@@ -91,6 +92,9 @@ const SWAP_TIME = 0.26; // s que dura el giro
 const HOVER_SPEED = 7; // la transición del hover tarda ~1/7 s
 const SPEED = 1150; // px/s
 const ROCKET_SPEED = 820; // px/s: algo más lento que una perla, para que se vea cómo lo rompe todo
+// Modo Rebote (prototipo, con ?rebote): la bola rebota y rompe todo lo que toca (ver bounce.js)
+const BOUNCE = new URLSearchParams(location.search).has('rebote');
+const BOUNCE_SPEED = 950; // px/s: un poco más lenta que una perla, para seguir los rebotes
 const MIN_ANGLE = BOARD.minAngle;
 // v4: las estrellas se guardan por animal. El de la v3 (12 animales seguidos) se pasa a la v4 al abrir.
 const PROGRESS_KEY = 'progress-v4';
@@ -2231,6 +2235,10 @@ function shoot() {
     shootRocket();
     return;
   }
+  if (BOUNCE && !state.armed) {
+    shootBounce();
+    return;
+  }
   const shot = aimShot();
   if (!shot.cell) return;
   // mina o perla arcoíris cargada: vuela como una perla (rebota igual), pero es un premio
@@ -2262,6 +2270,81 @@ function shoot() {
   state.mode = 'flying';
   updateHud();
   sfx.shoot();
+}
+
+/** Camino de la mira en el modo Rebote: hasta la primera burbuja que tocará, calculado como el disparo. */
+function bounceAim() {
+  const key = `${state.angle}|${state.cam}|${state.gridVersion}`;
+  if (state.bounceAimCache?.key === key) return state.bounceAimCache.points;
+  const start = { x: SHOOTER.x, y: SHOOTER.y + state.cam };
+  const { points } = bounceShot(state.grid, start, state.angle, R, W, state.cam, { untilHit: true });
+  state.bounceAimCache = { key, points };
+  return points;
+}
+
+/**
+ * Disparo del modo Rebote: el recorrido entero se calcula ya (como el del
+ * cohete) y luego se anima; cada burbuja explota cuando la bola llega a ella
+ * y lo que se queda colgando cae en ese momento.
+ */
+function shootBounce() {
+  const res = bounceShot(state.grid, { x: SHOOTER.x, y: SHOOTER.y + state.cam }, state.angle, R, W, state.cam);
+  state.gridVersion = (state.gridVersion || 0) + 1;
+  res.popped.forEach((b, i) => {
+    const c = cellCenter(state.grid, b.row, b.col, R);
+    state.effects.push({ type: 'pop', x: c.x, y: c.y, color: b.color, t: -b.dist / BOUNCE_SPEED, life: 0.22 });
+    if (i < 12) sfx.pop(i, b.dist / BOUNCE_SPEED, i);
+  });
+  // las de dos golpes: la concha salta cuando la bola llega
+  res.uncovered.forEach((b) => {
+    const c = cellCenter(state.grid, b.row, b.col, R);
+    state.effects.push({ type: 'pop', x: c.x, y: c.y, color: shellValue(b.color), t: -b.dist / BOUNCE_SPEED, life: 0.3 });
+  });
+  res.dropped.forEach((b, i) => {
+    const c = cellCenter(state.grid, b.row, b.col, R);
+    const a = -Math.PI / 2 + (Math.random() - 0.5) * 1.7;
+    const speed = 560 + Math.random() * 380;
+    state.effects.push({
+      type: 'fall',
+      x: c.x,
+      y: c.y,
+      vx: Math.cos(a) * speed,
+      vy: Math.sin(a) * speed,
+      color: b.color,
+      t: -(b.dist / BOUNCE_SPEED + Math.min(i * 0.012, 0.35)),
+      trail: [],
+    });
+  });
+  state.projectile = { bounce: true, color: state.current, path: res.points, seg: 0, along: 0, x: res.points[0].x, y: res.points[0].y, result: res };
+  const fired = state.current;
+  state.current = state.next;
+  state.next = pickColor([fired, state.current]);
+  state.shots++;
+  state.mode = 'flying';
+  updateHud();
+  sfx.shoot();
+}
+
+/** La bola de rebote ha bajado de la última burbuja: se desvanece, puntúa y sigue la partida. */
+function finishBounce(p) {
+  state.projectile = null;
+  const res = p.result;
+  const end = p.path.at(-1);
+  burst(end.x, end.y, COLORS[p.color], { n: 12, speed: 150, size: 3, life: 0.45, gravity: 0 });
+  starfishBonus(res, 0, end);
+  if (res.popped.length) state.streak++;
+  else state.streak = 0;
+  const gained = bounceScore(res, p.color);
+  if (gained) {
+    addScore(gained);
+    state.effects.push({ type: 'text', x: W / 2, y: state.cam + H * 0.4, text: `+${gained}`, t: 0, life: 0.9, big: res.popped.length >= 4 });
+  }
+  if (res.dropped.length >= 4) {
+    state.effects.push({ type: 'text', x: W / 2, y: state.cam + H * 0.48, text: '¡Avalancha!', t: 0, life: 1.1, big: true });
+    sfx.avalanche();
+  }
+  // las peceras de las ayudas no cuentan en el prototipo: aquí casi todos los tiros rompen algo
+  settle();
 }
 
 function swap() {
@@ -2852,6 +2935,8 @@ function update(dt) {
         });
       }
       if (advanceProjectile(p, ROCKET_SPEED * dt)) finishRocket(p);
+    } else if (p.bounce) {
+      if (advanceProjectile(p, BOUNCE_SPEED * dt)) finishBounce(p);
     } else if (advanceProjectile(p, SPEED * dt)) land(p);
   }
 
@@ -3384,6 +3469,10 @@ function drawAim() {
   if (state.mode !== 'playing' || state.cancelAim || !isAiming()) return;
   if (isRocket(state.armed)) {
     drawRocketAim();
+    return;
+  }
+  if (BOUNCE && !state.armed) {
+    drawLaser(bounceAim(), aimGlow(), null);
     return;
   }
   const shot = aimShot();

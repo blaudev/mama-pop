@@ -20,6 +20,7 @@ const ASSETS = [
   './styles.css',
   './manifest.webmanifest',
   './src/animals.js',
+  './src/bounce.js',
   './src/dedication.js',
   './src/dive.js',
   './src/game.js',
