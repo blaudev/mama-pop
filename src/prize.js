@@ -1,16 +1,13 @@
-// Premio «medalla» al ganar el cohete o el supercohete, que son el animal de
-// la zona en la que se juega: el animal salta en grande en medio del tablero
+// Premio «medalla» al ganar el cohete, que es el animal de la zona en la que
+// se juega: el animal salta en grande en medio del tablero
 // con rayos dorados girando detrás, cae su nombre («¡TORTUGA!») rebotando con
 // confeti y, al final, vuela con una estela de chispas a su botón, que da un
 // salto con un «+1». Va en una capa encima del tablero que no recibe toques.
-// También están aquí los dibujos del animal y de la corona del súper, que usa
-// el juego en el botón y en el cañón. Lo que no anima se prueba sin DOM.
+// También está aquí el dibujo del animal, que usa el juego en el botón y en
+// el cañón. Lo que no anima se prueba sin DOM.
 
 const CONFETTI = ['#ff5a5f', '#ff8a2e', '#fff04a', '#4effa8', '#4fc0ff', '#c39cff', '#ffffff'];
 const GOLD = '#ffd27a';
-
-/** Corona del súper (SVG de 60 × 40). */
-export const CROWN_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 60 40" width="60" height="40" class="crown" aria-hidden="true"><path d="M4 36 L8 10 L20 24 L30 4 L40 24 L52 10 L56 36 Z" fill="#ffd27a" stroke="#7a3d08" stroke-width="3" stroke-linejoin="round"/><circle cx="30" cy="22" r="4" fill="#ff3b45" stroke="#7a3d08" stroke-width="2"/><circle cx="16" cy="28" r="3" fill="#4fc0ff"/><circle cx="44" cy="28" r="3" fill="#4effa8"/></svg>`;
 
 // grados que hay que girar cada dibujo para que el animal mire hacia arriba
 const UP = { left: 90, right: -90, up: 0, front: 0 };
@@ -25,17 +22,9 @@ export function animalArt(art, { up = false } = {}) {
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" width="200" height="200" aria-hidden="true"><g transform="translate(0 25) rotate(${rot} 100 75)">${art.svg}</g></svg>`;
 }
 
-/**
- * Dónde empieza el animal por arriba dentro de su cuadro de 200 (para poner
- * la corona encima): girado ocupa todo el alto; si no, deja 25 arriba.
- */
-export function artTop(art, { up = false } = {}) {
-  return up && (UP[art.facing] ?? 0) !== 0 ? 0 : 25;
-}
-
-/** Título del premio: «¡TORTUGA!» o, con el súper, «¡SÚPER TORTUGA!». */
-export function prizeTitle(name, sup = false) {
-  return `¡${sup ? 'SÚPER ' : ''}${name.toLocaleUpperCase('es')}!`;
+/** Título del premio: «¡TORTUGA!». */
+export function prizeTitle(name) {
+  return `¡${name.toLocaleUpperCase('es')}!`;
 }
 
 /**
@@ -182,7 +171,7 @@ function receive(layer, button) {
 let queue = Promise.resolve();
 
 /**
- * Celebra un cohete (o el supercohete, `sup`) ganado: `art` es el dibujo (HTML)
+ * Celebra un cohete ganado: `art` es el dibujo (HTML)
  * que salta y vuela, `title` y `subtitle` los textos. Si ya hay una
  * celebración en marcha, espera a que acabe. `onFly` se llama cuando el
  * dibujo sale volando hacia el botón y `onArrive` cuando llega.
@@ -192,13 +181,13 @@ export function celebrate(layer, button, opts = {}) {
   return queue;
 }
 
-async function show(layer, button, { sup = false, art = '', title: text = '', subtitle = '', onStart, onFly, onArrive }) {
+async function show(layer, button, { art = '', title: text = '', subtitle = '', onStart, onFly, onArrive }) {
   layer.replaceChildren();
   const dim = el('prize-dim');
-  const rays = el(`prize-rays${sup ? ' sup' : ''}`);
+  const rays = el('prize-rays');
   const prize = el('prize-item', `<div class="prize-art">${art}</div>`);
   const lines = titleLines(text);
-  const title = el(`prize-title${sup ? ' sup' : ''}${lines.length > 1 ? ' two' : ''}`);
+  const title = el(`prize-title${lines.length > 1 ? ' two' : ''}`);
   title.textContent = lines.join('\n');
   // la letra se ajusta a la línea más larga para que quepa en el tablero
   title.style.setProperty('--fit', String(Math.min(0.13, 1.45 / Math.max(...lines.map((l) => l.length)))));

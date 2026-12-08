@@ -117,13 +117,72 @@ export const starValue = (color) => STAR + color;
 export const chameleonValue = (color) => CHAMELEON + color;
 export const jellyValue = (color) => JELLY + color;
 
-/** Colores por los que vale una casilla: el suyo, los dos de una bicolor o ninguno (tapada, ancla, erizo). */
+// ── +1, −1, transparente, piedra, coral, pez globo, candado, llave y perla reina ──
+// También vienen puestas en el mapa. Las cuatro primeras no tienen color:
+// - +1 (verde): si la bola la toca (se pega a su lado), la +1 se rompe y la
+//   bola desaparece, como con un ancla, y ese disparo no cuenta: se devuelve.
+//   Si cae o la rompe otra cosa, no da nada.
+// - −1 (roja): si la bola la toca, la bola se pega como siempre y se pierde un
+//   disparo más. No se rompe al tocarla; cae si se queda colgando y el cohete,
+//   la mina y demás la rompen sin quitar nada.
+// - Transparente: la bola y la mira pasan a través, como si no estuviera
+//   (simulateShot no la ve y no se engancha a ella). Solo sujeta lo que cuelga
+//   de ella. Nunca explota por color; la rompen el cohete, la mina y demás.
+// - Piedra: no se rompe nunca, con nada (los rayos la atraviesan sin romperla);
+//   solo cae si se queda colgando.
+// La transparente y la piedra no cuentan para ganar (ver countsToWin).
+// Las demás son perlas de un color:
+// - Coral: cada CORAL_EVERY jugadas, si sigue ahí, le crece una perla de su
+//   color en una casilla libre a su lado, mejor debajo (ver growCorals).
+// - Pez globo: cuando se rompe (no cuando cae), rompe también todas sus
+//   vecinas, sean del color que sean, en cadena.
+// - Candado: une su grupo de color, pero no explota por color hasta que se
+//   rompe la llave. La llave es una perla normal; cuando sale del tablero
+//   (explote, la rompan o caiga), todos los candados se abren y quedan como
+//   perlas de su color. El cohete, la mina y demás sí rompen los candados.
+// - Perla reina: cuando se rompe, explotan también todas las de su color en
+//   la parte del tablero que se ve (los candados no).
+//
+// En la rejilla: PLUS, MINUS, GHOST, STONE, CORAL + color, PUFFER + color,
+// LOCK + color, KEY + color y QUEEN + color.
+
+export const PLUS = 110;
+export const MINUS = 111;
+export const GHOST = 112;
+export const STONE = 113;
+export const CORAL = 120;
+export const PUFFER = 130;
+export const LOCK = 140;
+export const KEY = 150;
+export const QUEEN = 160;
+/** Cada cuántas jugadas crece un coral. */
+export const CORAL_EVERY = 3;
+
+export const isPlus = (v) => v === PLUS;
+export const isMinus = (v) => v === MINUS;
+export const isGhost = (v) => v === GHOST;
+export const isStone = (v) => v === STONE;
+export const isCoral = ranged(CORAL);
+export const isPuffer = ranged(PUFFER);
+export const isLock = ranged(LOCK);
+export const isKey = ranged(KEY);
+export const isQueen = ranged(QUEEN);
+export const coralValue = (color) => CORAL + color;
+export const pufferValue = (color) => PUFFER + color;
+export const lockValue = (color) => LOCK + color;
+export const keyValue = (color) => KEY + color;
+export const queenValue = (color) => QUEEN + color;
+
+/** Si una burbuja cuenta para ganar: todas menos las piedras y las transparentes, que se pueden quedar. */
+export const countsToWin = (v) => v != null && !isStone(v) && !isGhost(v);
+
+/** Colores por los que vale una casilla: el suyo, los dos de una bicolor o ninguno (tapada, ancla, erizo…). */
 export function colorsOf(v) {
   if (isColor(v)) return [v];
   if (isBicolor(v)) return [Math.floor((v - BICOLOR) / NCOLORS), (v - BICOLOR) % NCOLORS];
-  if (isStar(v)) return [v - STAR];
-  if (isChameleon(v)) return [v - CHAMELEON];
-  if (isJelly(v)) return [v - JELLY];
+  for (const base of [STAR, CHAMELEON, JELLY, CORAL, PUFFER, LOCK, KEY, QUEEN]) {
+    if (v >= base && v < base + NCOLORS && Number.isInteger(v)) return [v - base];
+  }
   return [];
 }
 
@@ -201,6 +260,21 @@ function removeCells(grid, cells) {
   });
 }
 
+/** Abre todos los candados si entre las burbujas que salen (listas de { color }) hay una llave. */
+function openLocks(grid, ...lists) {
+  if (!lists.flat().some((b) => isKey(b.color))) return [];
+  const out = [];
+  for (let row = 0; row < grid.rows; row++) {
+    for (let col = 0; col < grid.cols; col++) {
+      const v = grid.cells[row][col];
+      if (!isLock(v)) continue;
+      grid.cells[row][col] = v - LOCK;
+      out.push({ row, col, color: v - LOCK });
+    }
+  }
+  return out;
+}
+
 /**
  * Coloca una burbuja y resuelve la jugada: si forma un grupo de MIN_MATCH o
  * más del mismo color, lo explota y suelta lo que quede colgando.
@@ -210,17 +284,40 @@ export function placeBubble(grid, r, c, color, { visible = null } = {}) {
   if (grid.cells[r][c] != null) throw new Error(`Casilla ocupada: ${r},${c}`);
   grid.cells[r][c] = color;
 
-  // el grupo, si llega a 3, y las anclas del mapa que toca la bola (rompen
-  // hacia donde apuntan); con lo que rompan las anclas y medusas, en cadena
-  const cluster = findCluster(grid, r, c, color);
-  const start = [...(cluster.length >= MIN_MATCH ? cluster : []), ...anchorsTouching(grid, r, c)];
+  // el grupo, si llega a 3 (los candados lo unen pero no explotan ni cuentan),
+  // y las anclas y +1 del mapa que toca la bola; con lo que rompan las anclas,
+  // medusas, peces globo y reinas, en cadena. Si toca un ancla o una +1, la
+  // bola se gasta en hacerla saltar: desaparece (es un tiro válido) en lugar
+  // de quedarse pegada. Cada +1 que toca devuelve el disparo y cada −1 quita uno.
+  const around = neighbors(grid, r, c);
+  const touching = (is) => around.filter(([nr, nc]) => is(grid.cells[nr][nc]));
+  const anchors = touching(isAnchor);
+  const pluses = touching(isPlus);
+  const penalty = touching(isMinus).length;
+  const cluster = findCluster(grid, r, c, color).filter(([gr, gc]) => !isLock(grid.cells[gr][gc]));
+  const vanish = anchors.length + pluses.length > 0;
+  const start = [...(cluster.length >= MIN_MATCH ? cluster : vanish ? [[r, c]] : []), ...anchors, ...pluses];
   const chain = chainBreak(grid, start, visible);
   const popped = removeCells(grid, chain.cells);
   // las de dos golpes que toca la bola o que tienen una explosión al lado se destapan
   const hit = [[r, c], ...popped.map((b) => [b.row, b.col])].flatMap(([hr, hc]) => neighbors(grid, hr, hc));
   const uncovered = uncoverShells(grid, hit);
   const dropped = popped.length ? removeCells(grid, findFloating(grid)) : [];
-  return { popped, dropped, anchors: chain.anchors, zaps: chain.zaps, uncovered, bonus: starBonus(popped, dropped) };
+  const unlocked = openLocks(grid, popped, dropped);
+  const refund = pluses.length;
+  return {
+    popped,
+    dropped,
+    anchors: chain.anchors,
+    zaps: chain.zaps,
+    puffs: chain.puffs,
+    queens: chain.queens,
+    uncovered,
+    unlocked,
+    refund,
+    penalty,
+    bonus: starBonus(popped, dropped) + refund - penalty,
+  };
 }
 
 /**
@@ -230,9 +327,13 @@ export function placeBubble(grid, r, c, color, { visible = null } = {}) {
 export function matchPreview(grid, r, c, color) {
   const starts = neighbors(grid, r, c).filter(([nr, nc]) => matches(grid.cells[nr][nc], color));
   if (!starts.length) return { cells: [], pops: false };
-  const { out } = flood(grid, starts, (v) => matches(v, color));
-  return { cells: out, pops: out.length + 1 >= MIN_MATCH };
+  // los candados unen el grupo, pero ni explotan ni cuentan para llegar a 3
+  const cells = flood(grid, starts, (v) => matches(v, color)).out.filter(([nr, nc]) => !isLock(grid.cells[nr][nc]));
+  return { cells, pops: cells.length + 1 >= MIN_MATCH };
 }
+
+/** Copia del tablero, para probar una jugada sin tocar el de verdad (la mira, el bot). */
+export const cloneGrid = (grid) => ({ ...grid, cells: grid.cells.map((row) => row.slice()) });
 
 export function fillRows(grid, count, makeColor) {
   for (let r = 0; r < Math.min(count, grid.rows); r++) {
@@ -247,12 +348,18 @@ export function lowestOccupiedRow(grid) {
   return -1;
 }
 
-/** Burbujas que quedan en el tablero (todo lo que hay que romper para ganar, anclas incluidas). */
+/**
+ * Burbujas que quedan por romper para ganar: todas (anclas, erizos y −1
+ * incluidas) menos las piedras y las transparentes, que se pueden quedar.
+ */
 export function bubblesLeft(grid) {
   let n = 0;
-  for (const row of grid.cells) for (const v of row) if (v != null) n++;
+  for (const row of grid.cells) for (const v of row) if (countsToWin(v)) n++;
   return n;
 }
+
+/** Mapa ganado: no queda nada que cuente (las piedras y las transparentes pueden seguir ahí). */
+export const isCleared = (grid) => bubblesLeft(grid) === 0;
 
 export function isEmpty(grid) {
   return lowestOccupiedRow(grid) === -1;
@@ -388,22 +495,27 @@ export function rotateAnchors(grid) {
 /**
  * Lo que se rompe al romper `cells`, en cadena: cada ancla rompe todo lo que
  * hay hacia donde apunta dentro de `visible` (filas { from, to }; null = todo
- * el tablero) y cada medusa eléctrica, toda su fila. Si así se rompe otra ancla
- * o medusa, salta también. Devuelve las casillas con burbuja (primero las de
- * `cells`), las anclas que han saltado, por orden y con su dirección, y las
- * medusas que han descargado.
+ * el tablero), cada medusa eléctrica, toda su fila, cada pez globo, sus
+ * vecinas, y cada perla reina, todas las de su color dentro de `visible`
+ * (los candados no). Si así se rompe otra ancla, medusa, pez globo o reina,
+ * salta también. Las piedras no se rompen nunca: los rayos las atraviesan.
+ * Devuelve las casillas con burbuja (primero las de `cells`), las anclas que
+ * han saltado, por orden y con su dirección, y las medusas, peces globo y
+ * reinas que han saltado.
  */
 export function chainBreak(grid, cells, visible = null) {
   const inView = (r) => !visible || (r >= visible.from && r <= visible.to);
   const out = new Map();
   const anchors = [];
   const zaps = [];
+  const puffs = [];
+  const queens = [];
   const queue = [...cells];
   while (queue.length) {
     const [r, c] = queue.shift();
     const k = key(r, c);
     const v = grid.cells[r][c];
-    if (out.has(k) || v == null) continue;
+    if (out.has(k) || v == null || isStone(v)) continue;
     out.set(k, [r, c]);
     if (isAnchor(v)) {
       anchors.push([r, c, anchorDir(v)]);
@@ -411,9 +523,61 @@ export function chainBreak(grid, cells, visible = null) {
     } else if (isJelly(v)) {
       zaps.push([r, c]);
       for (let cc = 0; cc < grid.cols; cc++) queue.push([r, cc]);
+    } else if (isPuffer(v)) {
+      puffs.push([r, c]);
+      queue.push(...neighbors(grid, r, c));
+    } else if (isQueen(v)) {
+      queens.push([r, c]);
+      const color = v - QUEEN;
+      for (let cr = 0; cr < grid.rows; cr++) {
+        if (!inView(cr)) continue;
+        for (let cc = 0; cc < grid.cols; cc++) {
+          const w = grid.cells[cr][cc];
+          if (w != null && !isLock(w) && matches(w, color)) queue.push([cr, cc]);
+        }
+      }
     }
   }
-  return { cells: [...out.values()], anchors, zaps };
+  return { cells: [...out.values()], anchors, zaps, puffs, queens };
+}
+
+/**
+ * Le crece una perla de su color a cada coral de `visible` (filas { from, to };
+ * null = todo el tablero), en la primera casilla libre a su lado: primero las
+ * de debajo (izquierda y derecha), luego las de los lados y por último las de
+ * arriba. Siempre igual, así que el bot lo reproduce. Devuelve las perlas
+ * nuevas, { row, col, color, from: [fila, columna del coral] }.
+ */
+export function growCorals(grid, visible = null) {
+  const grown = [];
+  for (let r = 0; r < grid.rows; r++) {
+    if (visible && (r < visible.from || r > visible.to)) continue;
+    for (let c = 0; c < grid.cols; c++) {
+      const v = grid.cells[r][c];
+      if (!isCoral(v)) continue;
+      const free = neighbors(grid, r, c)
+        .filter(([nr, nc]) => grid.cells[nr][nc] == null)
+        .sort((a, b) => b[0] - a[0]);
+      if (!free.length) continue;
+      const [row, col] = free[0];
+      grid.cells[row][col] = v - CORAL;
+      grown.push({ row, col, color: v - CORAL, from: [r, c] });
+    }
+  }
+  return grown;
+}
+
+/**
+ * Lo que pasa después de cada jugada, igual en el juego y en el bot: las
+ * flechas de las anclas giran, los camaleones cambian de color y, cada
+ * CORAL_EVERY jugadas (`turn` es la jugada que acaba de terminar, desde 1),
+ * crecen los corales que se ven. Devuelve { grown }.
+ */
+export function endTurn(grid, turn, visible = null) {
+  rotateAnchors(grid);
+  rotateChameleons(grid);
+  const grown = turn % CORAL_EVERY === 0 ? growCorals(grid, visible) : [];
+  return { grown };
 }
 
 // ── Geometría ────────────────────────────────────────────────────────────
@@ -427,8 +591,9 @@ export function cellCenter(grid, r, c, R) {
   };
 }
 
+/** Si la bola se puede quedar en (r, c): en el techo o junto a otra burbuja (las transparentes no cuentan). */
 function isAttachable(grid, r, c) {
-  return r === 0 || neighbors(grid, r, c).some(([nr, nc]) => grid.cells[nr][nc] != null);
+  return r === 0 || neighbors(grid, r, c).some(([nr, nc]) => grid.cells[nr][nc] != null && !isGhost(grid.cells[nr][nc]));
 }
 
 /**
@@ -462,7 +627,7 @@ export function nearestEmptyCell(grid, x, y, R) {
 
 /**
  * Traza el recorrido completo de un disparo: rebota en las paredes y se para
- * al tocar el techo u otra burbuja. Lo usan tanto la guía de puntería como el
+ * al tocar el techo u otra burbuja (las transparentes las atraviesa). Lo usan tanto la guía de puntería como el
  * disparo real, así que la guía nunca miente.
  *
  * @param angle radianes desde el eje X positivo, hacia arriba (π/2 = recto).
@@ -500,7 +665,8 @@ export function simulateShot(grid, start, angle, R, width, { step = R / 3, hitRa
     for (let r = approx - 1; r <= approx + 1 && !hit; r++) {
       if (r < 0 || r >= grid.rows) continue;
       for (let c = 0; c < grid.cols; c++) {
-        if (grid.cells[r][c] == null) continue;
+        // las transparentes no paran la bola: pasa a través
+        if (grid.cells[r][c] == null || isGhost(grid.cells[r][c])) continue;
         const p = cellCenter(grid, r, c, R);
         if ((p.x - x) ** 2 + (p.y - y) ** 2 < hitDist2) {
           hit = true;
@@ -617,8 +783,6 @@ export function reachableColors(grid, start, R, width, { angles = 60, minAngle =
 // todas las burbujas que atraviesa hasta salir de la pantalla.
 
 export const ROCKET = 'rocket';
-/** Cada cuántos disparos seguidos explotando algo se gana un cohete. */
-export const ROCKET_STREAK = 6;
 /**
  * Alcance del cohete a cada lado de su recta, como múltiplo de R: rompe las
  * burbujas cuyo centro queda más cerca que esto. Con 2.1 abre una franja de
@@ -626,67 +790,12 @@ export const ROCKET_STREAK = 6;
  */
 export const ROCKET_REACH = 2.1;
 
-// ── Supercohete ──────────────────────────────────────────────────────────
-// Una mejora del cohete: mientras se tiene, cada cohete que se lanza sale como
-// supercohete, más ancho. Se gana llenando la carga del icono del cohete
-// (SUPER_CHARGE disparos seguidos que explotan algo, sin fallar ninguno). No
-// se gasta al lanzar; solo se pierde si no se termina el nivel. En el
-// inventario es `superRocket: 1`.
-
-export const SUPER_ROCKET = 'superRocket';
-/** Disparos seguidos explotando algo que llenan la carga del supercohete. */
-export const SUPER_CHARGE = 20;
-/** Alcance del supercohete (ver ROCKET_REACH): el doble de ancho, unas 5 burbujas (5 en las filas alineadas con él, 4 en las otras). */
-export const SUPER_ROCKET_REACH = 4.2;
-
-/**
- * Carga del supercohete tras un disparo normal: sube uno si explota algo y
- * vuelve a cero si falla. Al llegar a SUPER_CHARGE da un supercohete y empieza
- * de nuevo. Mientras se tiene un supercohete guardado (`holding`) la carga no
- * se mueve: ya está conseguido, no hace falta rellenarla y un fallo no lo quita.
- *
- * @returns {{ charge: number, full: boolean }}
- */
-export function chargeRocket(charge, popped, { holding = false } = {}) {
-  if (holding) return { charge: charge || 0, full: false };
-  if (!popped) return { charge: 0, full: false };
-  const next = (charge || 0) + 1;
-  return next >= SUPER_CHARGE ? { charge: 0, full: true } : { charge: next, full: false };
-}
-
-/** Carga leída del almacenamiento: un entero entre 0 y SUPER_CHARGE - 1. */
-export function normalizeCharge(raw) {
-  return Number.isInteger(raw) && raw > 0 && raw < SUPER_CHARGE ? raw : 0;
-}
-
-/**
- * Qué queda cargado al tocar el botón del cohete: si ya había un cohete
- * cargado, se descarga; si no quedan cohetes, nada cambia; si quedan, se carga
- * como supercohete si se tiene la mejora, o como cohete normal.
- */
-export function armRocket(armed, inv) {
-  if (armed === ROCKET || armed === SUPER_ROCKET) return null;
-  if (!(inv[ROCKET] > 0)) return armed;
-  return inv[SUPER_ROCKET] > 0 ? SUPER_ROCKET : ROCKET;
-}
-
-/** Inventario sin la mejora del supercohete (al no terminar un nivel). */
-export function loseSuper(inv) {
-  const { [SUPER_ROCKET]: _, ...rest } = inv;
-  return rest;
-}
-
-/** ¿Esta racha (disparos seguidos explotando algo) da un cohete? */
-export function earnsRocket(streak) {
-  return streak > 0 && streak % ROCKET_STREAK === 0;
-}
-
 /**
  * Recorrido recto del cohete desde `start` con ángulo `angle` (como en
  * simulateShot) hasta que sale por arriba (`topY`) o por un lado. Devuelve
  * los dos extremos y las casillas que rompe, de la más cercana a la más
  * lejana, cada una con la distancia recorrida al llegar a ella. `reach` es
- * el ancho a cada lado de la recta, en px (el del supercohete es mayor).
+ * el ancho a cada lado de la recta, en px.
  *
  * @returns {{ points: {x:number,y:number}[], cells: {row:number,col:number,dist:number}[] }}
  */
@@ -703,7 +812,7 @@ export function rocketPath(grid, start, angle, R, width, topY, reach = ROCKET_RE
   const cells = [];
   for (let r = 0; r < grid.rows; r++) {
     for (let c = 0; c < grid.cols; c++) {
-      if (grid.cells[r][c] == null) continue;
+      if (grid.cells[r][c] == null || isStone(grid.cells[r][c])) continue; // las piedras no se rompen
       const p = cellCenter(grid, r, c, R);
       const along = (p.x - start.x) * dx + (p.y - start.y) * dy;
       if (along < 0 || along > len) continue;
@@ -720,7 +829,8 @@ export function fireRocket(grid, cells, { visible = null } = {}) {
   const chain = chainBreak(grid, cells.map(({ row, col }) => [row, col]), visible);
   const popped = removeCells(grid, chain.cells);
   const dropped = removeCells(grid, findFloating(grid));
-  return { popped, dropped, anchors: chain.anchors, zaps: chain.zaps, bonus: starBonus(popped, dropped) };
+  const unlocked = openLocks(grid, popped, dropped);
+  return { popped, dropped, anchors: chain.anchors, zaps: chain.zaps, puffs: chain.puffs, queens: chain.queens, unlocked, bonus: starBonus(popped, dropped) };
 }
 
 // ── Bolas especiales guardadas ───────────────────────────────────────────
@@ -734,14 +844,9 @@ export function fireRocket(grid, cells, { visible = null } = {}) {
  */
 export const SPECIALS_MAX = 5;
 
-/** Máximo que se puede guardar de `kind`: del supercohete, uno (se usa y se vuelve a cargar). */
-export function specialMax(kind) {
-  return kind === SUPER_ROCKET ? 1 : SPECIALS_MAX;
-}
-
 /** Inventario con una más de `kind` (si no está ya en el máximo). */
 export function addSpecial(inv, kind) {
-  return { ...inv, [kind]: Math.min((inv[kind] ?? 0) + 1, specialMax(kind)) };
+  return { ...inv, [kind]: Math.min((inv[kind] ?? 0) + 1, SPECIALS_MAX) };
 }
 
 /** Gasta una de `kind` si queda alguna: { inv, ok }. */
@@ -761,16 +866,16 @@ export function toggleArmed(armed, inv, kind) {
 
 /**
  * Inventario leído del almacenamiento: solo contadores enteros y positivos de
- * especiales conocidas, como mucho specialMax de cada una (las que se
+ * especiales conocidas, como mucho SPECIALS_MAX de cada una (las que se
  * guardaron antes del máximo se recortan). Cualquier otra cosa (datos viejos
- * o rotos) se ignora.
+ * o rotos, como el supercohete, que ya no existe) se ignora.
  */
 export function normalizeSpecials(raw) {
   const out = {};
   if (raw && typeof raw === 'object') {
-    for (const kind of [...SPECIALS, SUPER_ROCKET]) {
+    for (const kind of SPECIALS) {
       const n = raw[kind];
-      if (Number.isInteger(n) && n > 0) out[kind] = Math.min(n, specialMax(kind));
+      if (Number.isInteger(n) && n > 0) out[kind] = Math.min(n, SPECIALS_MAX);
     }
   }
   return out;
@@ -804,9 +909,9 @@ export function cellsWithin(grid, r, c, dist) {
   return out;
 }
 
-/** Burbujas que rompería una mina que acabe en (r, c). */
+/** Burbujas que rompería una mina que acabe en (r, c) (las piedras no). */
 export function mineTargets(grid, r, c) {
-  return cellsWithin(grid, r, c, MINE_RADIUS).filter(([nr, nc]) => grid.cells[nr][nc] != null);
+  return cellsWithin(grid, r, c, MINE_RADIUS).filter(([nr, nc]) => grid.cells[nr][nc] != null && !isStone(grid.cells[nr][nc]));
 }
 
 /** La mina acaba en (r, c), que está vacía: rompe lo que alcanza y suelta lo que quede colgando. */
@@ -814,7 +919,8 @@ export function placeMine(grid, r, c, { visible = null } = {}) {
   const chain = chainBreak(grid, mineTargets(grid, r, c), visible);
   const popped = removeCells(grid, chain.cells);
   const dropped = removeCells(grid, findFloating(grid));
-  return { popped, dropped, anchors: chain.anchors, zaps: chain.zaps, bonus: starBonus(popped, dropped) };
+  const unlocked = openLocks(grid, popped, dropped);
+  return { popped, dropped, anchors: chain.anchors, zaps: chain.zaps, puffs: chain.puffs, queens: chain.queens, unlocked, bonus: starBonus(popped, dropped) };
 }
 
 // ── Perla arcoíris ───────────────────────────────────────────────────────
@@ -841,31 +947,75 @@ export function rainbowColor(grid, r, c) {
   return best;
 }
 
-/** Coloca una perla arcoíris: toma el color de rainbowColor (o `fallback`) y se resuelve como una perla normal. */
+/**
+ * Coloca una perla arcoíris: toma el color de rainbowColor (o `fallback`) y se
+ * resuelve como una perla normal. Como no gasta disparo, las +1 que toca no lo
+ * devuelven y las −1 no quitan ninguno.
+ */
 export function placeRainbow(grid, r, c, fallback, opts = {}) {
   const color = rainbowColor(grid, r, c) ?? fallback;
-  return { color, ...placeBubble(grid, r, c, color, opts) };
+  const res = placeBubble(grid, r, c, color, opts);
+  return { color, ...res, bonus: res.bonus - res.refund + res.penalty, refund: 0, penalty: 0 };
 }
 
 // ── Premios ──────────────────────────────────────────────────────────────
 
 export const SPECIALS = [ROCKET, MINE, RAINBOW];
-/** Grupo que hay que romper de un disparo para ganar una mina. */
-export const MINE_GROUP = 5;
-/** Burbujas que tienen que caer a la vez para ganar una perla arcoíris. */
-export const RAINBOW_DROP = 10;
+
+// Cada ayuda tiene una «pecera» que se llena con sus hitos; al llenarse se
+// gana una y la pecera vuelve a cero. Lo que llevas se guarda entre niveles.
+//  · Cohete: cada disparo que explota algo; fallar (no explotar nada) la vacía.
+//  · Mina: cada racimo (un disparo que hace caer burbujas sueltas).
+//  · Perla arcoíris: cada disparo cuya bola se une a un grupo de su color de
+//    RAINBOW_GROUP o más (contando ella). Lo que rompen de rebote anclas o
+//    medusas, o lo que cae, no cuenta: solo lo que junta la bola.
+// Fallar solo vacía la del cohete: los racimos y los grupos se van sumando.
+
+/** Hitos que llenan la pecera de cada ayuda. */
+export const GOALS = { [ROCKET]: 20, [MINE]: 10, [RAINBOW]: 4 };
+/** Grupo (con la bola) que hay que juntar de un disparo para sumar a la perla arcoíris. */
+export const RAINBOW_GROUP = 5;
 
 /**
- * Especiales que gana un disparo normal: un cohete cada ROCKET_STREAK de
- * racha, una mina si rompe un grupo de MINE_GROUP o más y una perla arcoíris
- * si hace caer RAINBOW_DROP o más. Si además ha llenado la carga
- * (`charged`, ver chargeRocket), el cohete es un supercohete.
+ * Peceras tras un disparo normal que rompe `popped`, hace caer `dropped` y
+ * cuya bola se une a un grupo de `group` (contando ella; 0 si no explota).
+ * `inv` es lo guardado: con SPECIALS_MAX de una, su pecera no se llena.
+ * Devuelve { progress, filled, earned, drained }: las que suman uno, las
+ * que se completan (y vuelven a cero) y las que se vacían por fallar.
  */
-export function earnedSpecials(streak, popped, dropped, charged = false) {
-  const out = [];
-  if (charged) out.push(SUPER_ROCKET);
-  else if (earnsRocket(streak)) out.push(ROCKET);
-  if (popped >= MINE_GROUP) out.push(MINE);
-  if (dropped >= RAINBOW_DROP) out.push(RAINBOW);
+export function advanceProgress(progress, inv, popped, dropped, group = 0) {
+  const next = { ...progress };
+  const filled = [];
+  const earned = [];
+  const drained = [];
+  const hits = { [ROCKET]: popped > 0, [MINE]: dropped > 0, [RAINBOW]: group >= RAINBOW_GROUP };
+  for (const kind of SPECIALS) {
+    const now = progress[kind] ?? 0;
+    if (!hits[kind]) {
+      if (kind === ROCKET && popped === 0 && now > 0) {
+        next[kind] = 0;
+        drained.push(kind);
+      }
+      continue;
+    }
+    if ((inv[kind] ?? 0) >= SPECIALS_MAX) continue;
+    filled.push(kind);
+    if (now + 1 >= GOALS[kind]) {
+      next[kind] = 0;
+      earned.push(kind);
+    } else next[kind] = now + 1;
+  }
+  return { progress: next, filled, earned, drained };
+}
+
+/** Peceras leídas del almacenamiento: enteros de 0 a la meta menos uno, de ayudas conocidas. */
+export function normalizeProgress(raw) {
+  const out = {};
+  if (raw && typeof raw === 'object') {
+    for (const kind of SPECIALS) {
+      const n = raw[kind];
+      if (Number.isInteger(n) && n > 0) out[kind] = Math.min(n, GOALS[kind] - 1);
+    }
+  }
   return out;
 }

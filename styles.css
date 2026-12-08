@@ -277,10 +277,6 @@ canvas {
   transform: translate(-50%, -50%) scale(0);
 }
 
-.prize-rays.sup {
-  background: repeating-conic-gradient(rgba(195, 156, 255, 0.6) 0 9deg, rgba(255, 214, 90, 0.5) 9deg 13deg, rgba(0, 0, 0, 0) 13deg 22.5deg);
-}
-
 .prize-item {
   position: absolute;
   left: 50%;
@@ -298,15 +294,6 @@ canvas {
   display: block;
   width: 100%;
   height: auto;
-}
-
-/* corona del súper, encima de la cabeza */
-.prize-art .crown {
-  position: absolute;
-  left: 50%;
-  top: -4%;
-  width: 46%;
-  transform: translateX(-50%) rotate(-6deg);
 }
 
 .prize-title {
@@ -329,13 +316,6 @@ canvas {
 
 .prize-title.two {
   top: 55%;
-}
-
-.prize-title.sup {
-  background: linear-gradient(180deg, #fff 10%, #e2c8ff 45%, #ffd27a 90%);
-  -webkit-background-clip: text;
-  background-clip: text;
-  -webkit-text-stroke-color: #3d1470;
 }
 
 .prize-sub {
@@ -609,11 +589,10 @@ canvas {
   right: 0;
   bottom: 0;
   height: calc(90 / 680 * 100%);
-  padding-bottom: calc(var(--icon) * 0.12); /* sitio para la carga del cohete, que asoma por debajo */
   display: flex;
   justify-content: center;
   align-items: center;
-  gap: calc(var(--icon) * 0.62);
+  gap: calc(var(--icon) * 0.9);
   pointer-events: none; /* solo los botones reciben toques */
 }
 
@@ -623,8 +602,8 @@ canvas {
 
 /* Estilo «caramelo»: cada especial con su color (cohete azul, mina roja,
    arcoíris morado), aro blanco, brillo de caramelo arriba y dibujo grande con
-   contorno. Sin ninguna se ven en gris; con alguna guardada «respiran»;
-   cargada en el cañón, sube y brilla. */
+   contorno. Sin ninguna se ven en gris; cargada en el cañón, sube y brilla.
+   Dentro, la pecera se llena con lo que falta para la siguiente. */
 .special {
   --hi: #9fe6ff;
   --mid: #2fa8ec;
@@ -657,6 +636,73 @@ canvas {
   --ring: #3d1470;
 }
 
+/* Pecera: el botón se llena de agua con lo que llevas para la siguiente
+   (--fill, de 0 a 1, lo pone game.js). Se ve también sin ninguna guardada,
+   que es cuando más importa saber cuánto falta. */
+.special {
+  --fill: 0;
+}
+
+.special.rocket {
+  --water-hi: #8ff4ff;
+  --water-lo: #19c3f5;
+}
+
+.special.mine {
+  --water-hi: #ffe08a;
+  --water-lo: #ff9a1f;
+}
+
+.special.rainbow {
+  --water-hi: #ffb3f0;
+  --water-lo: #d24cff;
+}
+
+/* la parte vacía, algo más oscura, como el cristal de una pecera sin agua:
+   así el agua se distingue también sobre el caramelo de su color */
+.special .bowl {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  border-radius: 50%;
+  overflow: hidden;
+  background: radial-gradient(circle at 50% 35%, rgba(4, 18, 44, 0.18), rgba(4, 18, 44, 0.5));
+  pointer-events: none;
+}
+
+.special .water {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: calc(var(--fill) * 100%);
+  background: linear-gradient(180deg, var(--water-hi), var(--water-lo));
+  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.85);
+  transition: height 0.55s cubic-bezier(0.3, 1.35, 0.5, 1);
+}
+
+/* la ola de arriba, que se mueve despacio */
+.special .water::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: -4px;
+  height: 5px;
+  background: radial-gradient(circle at 50% 100%, var(--water-hi) 62%, transparent 66%) 0 0 / 10px 100% repeat-x;
+  animation: bowl-wave 1.4s linear infinite;
+}
+
+.special.empty .water::before {
+  display: none;
+}
+
+@keyframes bowl-wave {
+  to {
+    background-position-x: 10px;
+  }
+}
+
 /* brillo de caramelo, por debajo del dibujo */
 .special::after {
   content: '';
@@ -681,7 +727,7 @@ canvas {
 }
 
 /* El cohete es el animal de la zona: más grande que el disco, con contorno
-   blanco para que se lea sobre el caramelo, y corona cuando es súper */
+   blanco para que se lea sobre el caramelo */
 .special .hero {
   inset: -2% -16% auto;
   width: auto;
@@ -693,20 +739,6 @@ canvas {
   display: block;
   width: 100%;
   height: auto;
-}
-
-.special .hero .crown {
-  display: none;
-  position: absolute;
-  left: 50%;
-  top: -6%;
-  width: 46%;
-  height: auto;
-  transform: translateX(-50%) rotate(-8deg);
-}
-
-.special.rocket.super .hero .crown {
-  display: block;
 }
 
 .special:not(:disabled) .hero > svg:first-child {
@@ -722,11 +754,7 @@ canvas {
   transform-origin: center;
 }
 
-/* Hay alguna: respira y su dibujo se anima */
-.special:not(:disabled) {
-  animation: special-breathe 1.4s ease-in-out infinite;
-}
-
+/* Hay alguna: el botón se queda quieto; solo se anima su dibujo */
 .special:not(:disabled) .fuse {
   animation: special-fuse 0.25s steps(2) infinite;
 }
@@ -747,7 +775,7 @@ canvas {
   transform: scale(0.94);
 }
 
-/* Sin ninguna: gris y sin número (la carga del supercohete sigue en color) */
+/* Sin ninguna: gris y sin número */
 .special:disabled {
   --hi: #a9b6c2;
   --mid: #6b7b8a;
@@ -768,10 +796,10 @@ canvas {
   display: none;
 }
 
-/* Cargada en el cañón: sube, aro dorado y brillo */
+/* Cargada en el cañón: sube, aro dorado y brillo, sin moverse */
 .special[aria-pressed='true'] {
   box-shadow: 0 0 0 3px #fff, 0 0 0 6px var(--gold), 0 0 24px 7px rgba(255, 220, 120, 0.85), 0 10px 14px rgba(0, 0, 0, 0.4);
-  animation: special-armed 0.5s ease-in-out infinite alternate;
+  transform: translateY(-6px) scale(1.1);
 }
 
 .special .count {
@@ -795,81 +823,14 @@ canvas {
   display: none;
 }
 
-/* ── Carga del supercohete, dentro del icono del cohete ──
-   El fondo se llena de abajo arriba (--charge, de 0 a 1) y una etiqueta
-   abajo cuenta «7/20». Se ve aunque no queden cohetes. */
+/* el animal sobresale del disco */
 .special.rocket {
   overflow: visible;
-}
-
-.special.rocket .fill {
-  position: absolute;
-  inset: 0;
-  border-radius: 50%;
-  overflow: hidden;
-  pointer-events: none;
-}
-
-.special.rocket .fill::before {
-  content: '';
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  height: calc(var(--charge, 0) * 100%);
-  background: linear-gradient(to top, #ffb300, #ffe27a);
-  opacity: 0.85;
-  transition: height 0.35s cubic-bezier(0.3, 1.4, 0.5, 1);
-}
-
-.special .charge {
-  position: absolute;
-  left: 50%;
-  bottom: -12px;
-  z-index: 3;
-  transform: translateX(-50%);
-  padding: 1px 6px;
-  border-radius: 999px;
-  background: #fff;
-  color: #0d5aa8;
-  font: 800 12px/1.1 var(--font);
-  white-space: nowrap;
-  box-shadow: 0 0 0 2px #0d5aa8;
-  pointer-events: none;
-}
-
-/* Hay supercohete: morado y dorado, y el animal lleva corona */
-.special.rocket.super {
-  --hi: #ffe9a6;
-  --mid: #b072ff;
-  --lo: #4a128a;
-  --ring: var(--gold);
-}
-
-.special.rocket.super .count {
-  color: #6a38c9;
-  box-shadow: 0 0 0 2.5px #6a38c9, 0 2px 4px rgba(0, 0, 0, 0.4);
 }
 
 /* Al ganar uno: salto */
 .special.gain {
   animation: special-gain 0.6s cubic-bezier(0.3, 1.6, 0.5, 1);
-}
-
-@keyframes special-breathe {
-  50% {
-    transform: scale(1.07);
-    filter: brightness(1.12);
-  }
-}
-
-@keyframes special-armed {
-  from {
-    transform: translateY(-5px) scale(1.08);
-  }
-  to {
-    transform: translateY(-8px) scale(1.12);
-  }
 }
 
 @keyframes special-swim {
@@ -911,9 +872,129 @@ canvas {
   .special .hero > svg,
   .special .fuse,
   .special .twinkle,
-  .special.gain {
+  .special.gain,
+  .special .water::before {
     animation: none !important;
   }
+}
+
+/* +1 que vuela de las burbujas a su pecera, y humo cuando la del cohete se vacía.
+   Capa encima del tablero y de los botones; no recibe toques. */
+.fly-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.plus-one {
+  position: absolute;
+  font: 900 26px/1 var(--font);
+  color: var(--c); /* del color de su ayuda: así se ve a qué pecera va */
+  -webkit-text-stroke: 5px #fff;
+  paint-order: stroke fill;
+  text-shadow: 0 0 12px var(--c), 0 3px 2px rgba(0, 0, 0, 0.4);
+  white-space: nowrap;
+  will-change: transform;
+}
+
+.smoke {
+  position: absolute;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(236, 240, 247, 1), rgba(190, 200, 216, 0.75) 48%, rgba(190, 200, 216, 0) 72%);
+  filter: blur(1px);
+  will-change: transform, opacity;
+}
+
+/* ── Menú (botón ☰): una lista de botones grandes sobre el mar ── */
+
+.menu-screen {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 18px 18px 22px;
+  overflow-y: auto;
+}
+
+.menu-resume {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  width: 100%;
+}
+
+.menu-resume svg {
+  width: 22px;
+  height: 22px;
+  fill: currentColor;
+}
+
+.menu-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+/* lo que borra va aparte, abajo del todo */
+.menu-reset {
+  margin-top: auto;
+  padding-top: 14px;
+  border-top: 2px dashed rgba(255, 255, 255, 0.18);
+}
+
+.menu-item {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  padding: 13px 18px;
+  border: 0;
+  border-radius: 18px;
+  background: rgba(4, 24, 52, 0.55);
+  box-shadow: inset 0 0 0 2px var(--brass), 0 4px 10px rgba(0, 0, 0, 0.25);
+  color: #fff;
+  font: 700 19px var(--font);
+  text-align: left;
+  cursor: pointer;
+  transition: transform 0.1s ease, background 0.15s ease;
+}
+
+.menu-item:hover {
+  background: rgba(4, 24, 52, 0.75);
+}
+
+.menu-item:active {
+  transform: scale(0.98);
+}
+
+.menu-item svg {
+  flex-shrink: 0;
+  width: 26px;
+  height: 26px;
+  fill: none;
+  stroke: var(--gold);
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.menu-reset .menu-item {
+  font-size: 17px;
+  padding: 11px 18px;
+}
+
+/* «Empezar de cero»: en rojo, para que no se toque sin querer */
+.menu-item.danger {
+  color: #ffd2d6;
+  box-shadow: inset 0 0 0 2px #e0505a, 0 4px 10px rgba(0, 0, 0, 0.25);
+}
+
+.menu-item.danger svg {
+  stroke: #ff7a82;
 }
 
 /* ── Pantallas completas: temáticas y camino de niveles ── */
@@ -1440,6 +1521,118 @@ canvas {
   white-space: nowrap;
 }
 
+/* Reto: un nodo de oro, más grande, con un trofeo, después del nivel 10 */
+
+.path-challenge {
+  fill: none;
+  stroke: var(--gold);
+  stroke-width: 4;
+  stroke-dasharray: 2 9;
+  stroke-linecap: round;
+}
+
+.node.challenge {
+  --size: 18cqw;
+}
+
+.node.challenge button {
+  color: #5a3a06;
+  background: radial-gradient(circle at 34% 28%, #fff 0 8%, rgba(255, 255, 255, 0.7) 13%, rgba(255, 255, 255, 0) 32%),
+    radial-gradient(circle at 45% 40%, #ffe9a3, #f0b43c 60%, #a8700f 120%);
+  box-shadow: 0 0 0 3px #fff2c4, 0 0 0 6px var(--gold), 0 0 22px rgba(255, 210, 122, 0.85), 0 6px 14px rgba(0, 0, 0, 0.4);
+  animation: node-pulse 1.6s ease-in-out infinite;
+}
+
+.trophy {
+  width: 58%;
+  height: 58%;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* «RETO» dentro del círculo, bajo el trofeo: fuera no cabe sin tapar el nivel 8 */
+.node.challenge button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+}
+
+.node.challenge .trophy {
+  width: 46%;
+  height: 46%;
+}
+
+.challenge-word {
+  font-size: calc(var(--size) * 0.19);
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  line-height: 1;
+  text-transform: uppercase;
+  color: #3a2508;
+}
+
+/* retos superados: una medalla con el número */
+.challenge-medal {
+  position: absolute;
+  top: -4px;
+  right: -6px;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 5px;
+  border-radius: 999px;
+  display: grid;
+  place-items: center;
+  background: #c8102e;
+  box-shadow: 0 0 0 2px #fff2c4;
+  font-size: 13px;
+  font-weight: 800;
+  color: #fff;
+}
+
+/* la tarjeta de un Reto, dorada */
+.card.challenge {
+  background: linear-gradient(180deg, #3a2a08, var(--deep) 70%);
+  box-shadow: inset 0 0 0 3px var(--gold), inset 0 0 0 6px rgba(4, 24, 52, 0.6), inset 0 0 0 7px rgba(255, 210, 122, 0.5),
+    0 0 30px rgba(255, 210, 122, 0.45), 0 14px 40px rgba(0, 0, 0, 0.45);
+}
+
+.card.challenge h1 {
+  color: var(--gold);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+.challenge-badge {
+  width: 64px;
+  height: 64px;
+  margin: 0 auto 10px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  color: #5a3a06;
+  background: radial-gradient(circle at 45% 40%, #ffe9a3, #f0b43c 60%, #a8700f 120%);
+  box-shadow: 0 0 0 3px #fff2c4, 0 0 18px rgba(255, 210, 122, 0.8);
+}
+
+.challenge-note {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+  font-weight: 700;
+  color: var(--gold);
+}
+
+.challenge-note .trophy {
+  width: 18px;
+  height: 18px;
+}
+
 .theme-foot {
   position: absolute;
   left: 14px;
@@ -1493,6 +1686,7 @@ canvas {
 @media (prefers-reduced-motion: reduce) {
   .theme-screen .hero,
   .node.next button,
+  .node.challenge button,
   .dive-stop.current .medal,
   .dive-stop.current .medal svg {
     animation: none;

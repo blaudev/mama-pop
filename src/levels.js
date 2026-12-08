@@ -5,11 +5,32 @@
 //   v ancla · R O Y G B P de dos golpes (tapada, de ese color) · a c d e f h i
 //   j k l m n q s t bicolores (ver BICOLOR_KEYS) · 1 2 3 4 5 6 estrella de mar
 //   (de color rojo… morado) · x erizo · A C E F H I camaleón (que empieza rojo…
-//   morado) · J K L M N Q medusa eléctrica (roja… morada)
+//   morado) · J K L M N Q medusa eléctrica (roja… morada) · + +1 · - −1 ·
+//   ~ transparente · # piedra · D S T U V W coral · ! @ $ % ^ & pez globo ·
+//   ( ) [ ] { } candado · < > = ? : ; llave · 0 7 8 9 X Z perla reina (cada
+//   grupo de seis, de rojo a morado)
 // La 2.ª, 4.ª, 6.ª… fila se dibujan desplazadas media burbuja a la
 // derecha; por eso suelen dejar libre la última columna, para quedar centradas.
 
-import { createGrid, anchorValue, bicolorValue, shellValue, starValue, URCHIN, chameleonValue, jellyValue } from './logic.js';
+import {
+  createGrid,
+  anchorValue,
+  bicolorValue,
+  shellValue,
+  starValue,
+  URCHIN,
+  chameleonValue,
+  jellyValue,
+  PLUS,
+  MINUS,
+  GHOST,
+  STONE,
+  coralValue,
+  pufferValue,
+  lockValue,
+  keyValue,
+  queenValue,
+} from './logic.js';
 import { GENERATED_MAPS } from './maps.js';
 import * as helado from './zones/helado.js';
 import * as kelp from './zones/kelp.js';
@@ -58,23 +79,37 @@ export const URCHIN_KEY = 'x';
 export const CHAMELEON_KEYS = 'ACEFHI';
 /** Medusas eléctricas, por color: al romperse rompen toda su fila. */
 export const JELLY_KEYS = 'JKLMNQ';
-
-/**
- * Pone anclas en un mapa: en la casilla central de una fila desplazada cada
- * `every` filas, empezando por la `start` (solo donde ya hay una burbuja, que
- * pasa a ser el ancla). La casilla central es su propio reflejo, así que el
- * mapa sigue siendo simétrico y nada se queda sin enganchar.
- */
-export function addAnchors(map, { start = 5, every = 10 } = {}) {
-  const out = map.slice();
-  for (let r = start; r < out.length; r += every) {
-    const row = r % 2 ? r : r + 1;
-    if (row >= out.length) break;
-    const line = out[row];
-    if (COLOR_KEYS.includes(line[4])) out[row] = line.slice(0, 4) + ANCHOR_KEY + line.slice(5);
-  }
-  return out;
-}
+/** +1: sin color; si la bola la toca, se rompe y devuelve el disparo. */
+export const PLUS_KEY = '+';
+/** −1: sin color; si la bola la toca, cuesta un disparo más. */
+export const MINUS_KEY = '-';
+/** Transparente: la bola la atraviesa; no cuenta para ganar. */
+export const GHOST_KEY = '~';
+/** Piedra: no se rompe nunca, solo cae; no cuenta para ganar. */
+export const STONE_KEY = '#';
+/** Corales, por color: cada 3 jugadas les crece una perla de su color al lado. */
+export const CORAL_KEYS = 'DSTUVW';
+/** Peces globo, por color: al romperse rompen sus vecinas. */
+export const PUFFER_KEYS = '!@$%^&';
+/** Candados, por color: no explotan hasta que se rompe una llave. */
+export const LOCK_KEYS = '()[]{}';
+/** Llaves, por color: al salir del tablero abren todos los candados. */
+export const KEY_KEYS = '<>=?:;';
+/** Perlas reina, por color: al romperse explotan todas las de su color que se ven. */
+export const QUEEN_KEYS = '0789XZ';
+/** Letras de las especiales sin color (menos el ancla, que depende de dónde está) y su valor en la rejilla. */
+const SINGLE_KEYS = { [URCHIN_KEY]: URCHIN, [PLUS_KEY]: PLUS, [MINUS_KEY]: MINUS, [GHOST_KEY]: GHOST, [STONE_KEY]: STONE };
+/** Grupos de seis letras (una por color) de las especiales con color y su valor. */
+const COLOR_SETS = [
+  [STAR_KEYS, starValue],
+  [CHAMELEON_KEYS, chameleonValue],
+  [JELLY_KEYS, jellyValue],
+  [CORAL_KEYS, coralValue],
+  [PUFFER_KEYS, pufferValue],
+  [LOCK_KEYS, lockValue],
+  [KEY_KEYS, keyValue],
+  [QUEEN_KEYS, queenValue],
+];
 
 // Formas de los mapas del arrecife (la temática del pulpo), hechas a mano.
 // Aquí solo cuenta qué casillas tienen burbuja: tools/generate-maps.js las
@@ -772,11 +807,11 @@ export function parseMap(map, cols = BOARD.cols, rows = map.length + BOARD.extra
         grid.cells[r][c] = bicolorValue(...BICOLOR_PAIRS[BICOLOR_KEYS.indexOf(ch)]);
         return;
       }
-      if (ch === URCHIN_KEY) {
-        grid.cells[r][c] = URCHIN;
+      if (ch in SINGLE_KEYS) {
+        grid.cells[r][c] = SINGLE_KEYS[ch];
         return;
       }
-      for (const [keys, value] of [[STAR_KEYS, starValue], [CHAMELEON_KEYS, chameleonValue], [JELLY_KEYS, jellyValue]]) {
+      for (const [keys, value] of COLOR_SETS) {
         if (keys.includes(ch)) {
           grid.cells[r][c] = value(keys.indexOf(ch));
           return;
@@ -813,24 +848,36 @@ export function shotsForStars(stars, budget) {
 }
 
 // ── Progreso ─────────────────────────────────────────────────────────────
-// En memoria, `stars` va por niveles en el orden de LEVELS. Se guarda por
-// animal ({ stars: { tortuga: [3, 2, …] } }), para que añadir animales en medio
-// no descoloque nada.
+// En memoria, `stars` y `best` van por niveles en el orden de LEVELS y
+// `challenges`, por temáticas en el orden de THEMES. Se guarda por animal
+// ({ stars: { tortuga: [3, 2, …] }, best: { tortuga: [12, 30, …] },
+// challenges: { tortuga: 2 } }), para que añadir animales en medio no
+// descoloque nada.
+// - `stars`: la mejor marca de estrellas de cada nivel.
+// - `best`: los menos disparos con los que se ha ganado cada nivel (0: sin
+//   apuntar; los progresos de antes no lo tienen).
+// - `challenges`: retos superados de cada temática.
 
 export function emptyProgress() {
-  return { stars: [] };
+  return { stars: [], best: [], challenges: [] };
 }
 
 const cleanStars = (s) => (Number.isInteger(s) ? Math.min(Math.max(s, 0), 3) : 0);
+const cleanCount = (n) => (Number.isInteger(n) && n > 0 ? n : 0);
 
-/** Lo que se guarda: las estrellas de cada animal que tenga alguna. */
+/** Lo que se guarda: lo de cada animal que tenga algo. */
 export function serializeProgress(progress) {
-  const out = {};
+  const out = { stars: {}, best: {}, challenges: {} };
   THEMES.forEach((theme, t) => {
-    const best = progress.stars.slice(t * LEVELS_PER_THEME, (t + 1) * LEVELS_PER_THEME).map(cleanStars);
-    if (best.some((s) => s > 0)) out[theme.key] = best;
+    const slice = (list = []) => Array.from({ length: LEVELS_PER_THEME }, (_, i) => list[t * LEVELS_PER_THEME + i]);
+    const stars = slice(progress.stars).map(cleanStars);
+    if (stars.some((s) => s > 0)) out.stars[theme.key] = stars;
+    const best = slice(progress.best).map(cleanCount);
+    if (best.some((n) => n > 0)) out.best[theme.key] = best;
+    const won = cleanCount(progress.challenges?.[t]);
+    if (won) out.challenges[theme.key] = won;
   });
-  return { stars: out };
+  return out;
 }
 
 /**
@@ -840,22 +887,91 @@ export function serializeProgress(progress) {
  */
 export function loadProgress(saved, legacy = null) {
   const byKey = {};
-  if (saved && typeof saved === 'object' && saved.stars && typeof saved.stars === 'object' && !Array.isArray(saved.stars)) {
+  const isMap = (x) => x && typeof x === 'object' && !Array.isArray(x);
+  if (saved && typeof saved === 'object' && isMap(saved.stars)) {
     Object.assign(byKey, saved.stars);
   } else if (legacy && typeof legacy === 'object' && Array.isArray(legacy.stars)) {
     CLASSIC_ORDER.forEach((key, t) => (byKey[key] = legacy.stars.slice(t * LEVELS_PER_THEME, (t + 1) * LEVELS_PER_THEME)));
   }
-  const stars = THEMES.flatMap((theme) => {
-    const best = Array.isArray(byKey[theme.key]) ? byKey[theme.key] : [];
-    return Array.from({ length: LEVELS_PER_THEME }, (_, i) => cleanStars(best[i]));
-  });
-  return { stars };
+  const bestByKey = isMap(saved?.best) ? saved.best : {};
+  const wonByKey = isMap(saved?.challenges) ? saved.challenges : {};
+  const perLevel = (source, clean) =>
+    THEMES.flatMap((theme) => {
+      const list = Array.isArray(source[theme.key]) ? source[theme.key] : [];
+      return Array.from({ length: LEVELS_PER_THEME }, (_, i) => clean(list[i]));
+    });
+  return {
+    stars: perLevel(byKey, cleanStars),
+    best: perLevel(bestByKey, cleanCount),
+    challenges: THEMES.map((theme) => cleanCount(wonByKey[theme.key])),
+  };
 }
 
-/** Devuelve el progreso tras ganar el mapa `index` con `stars` estrellas (se queda la mejor marca). */
-export function recordWin(progress, index, stars) {
+/**
+ * Devuelve el progreso tras ganar el mapa `index` con `stars` estrellas (se
+ * queda la mejor marca) y, si se dan, `shots` disparos gastados (se queda el
+ * menor: la mejor jugada).
+ */
+export function recordWin(progress, index, stars, { shots } = {}) {
   const next = [...progress.stars];
   next[index] = Math.max(next[index] ?? 0, stars);
   for (let i = 0; i < next.length; i++) next[i] ??= 0;
-  return { stars: next };
+  return { ...progress, stars: next, best: keepBest(progress.best, index, shots) };
+}
+
+/** `best` con los disparos `shots` en el nivel `index`, si mejoran los que había. */
+function keepBest(best = [], index, shots) {
+  const out = [...best];
+  for (let i = 0; i < out.length; i++) out[i] ??= 0;
+  if (Number.isInteger(shots) && shots > 0 && (!(out[index] > 0) || shots < out[index])) out[index] = shots;
+  return out;
+}
+
+// ── Reto ─────────────────────────────────────────────────────────────────
+// Al ganar los 10 niveles de una temática, su camino tiene un Reto: repetir la
+// mejor jugada (el nivel donde más disparos sobraron) con menos disparos. No
+// cambia estrellas ni progreso, y perderlo no quita nada.
+
+/**
+ * Disparos de un reto: un 5 % menos que la mejor jugada (al menos uno menos),
+ * pero nunca menos de `need`, los que necesita el bot (el suelo de src/maps.js).
+ */
+export function challengeLimit(need, bestShots) {
+  return Math.max(need, Math.min(bestShots - 1, Math.round(bestShots * 0.95)));
+}
+
+/**
+ * El reto de la temática `t`, o null si aún no tiene: hace falta haber ganado
+ * sus 10 niveles. Es el nivel de la mejor jugada, el de más margen
+ * ((límite − disparos) / límite; si empatan, el más difícil). Si un nivel no
+ * tiene apuntados los disparos (progresos de antes), se toman los más que dan
+ * sus estrellas (`estimated`). No cuentan los que ya no se pueden apretar más
+ * (la mejor jugada ya está en lo que necesita el bot).
+ * Devuelve { theme, index, best, estimated, limit, won }.
+ */
+export function challengeFor(progress, t) {
+  const first = t * LEVELS_PER_THEME;
+  const levels = LEVELS.slice(first, first + LEVELS_PER_THEME);
+  if (levels.length < LEVELS_PER_THEME || levels.some((_, i) => !(progress.stars[first + i] > 0))) return null;
+  let pick = null;
+  levels.forEach((level, i) => {
+    const index = first + i;
+    const estimated = !(progress.best?.[index] > 0);
+    const best = estimated ? shotsForStars(progress.stars[index], level.shots) : progress.best[index];
+    const limit = challengeLimit(level.need ?? 1, best);
+    if (limit >= best) return;
+    const margin = (level.shots - best) / level.shots;
+    if (!pick || margin >= pick.margin) pick = { theme: t, index, best, estimated, limit, margin };
+  });
+  if (!pick) return null;
+  const { margin, ...challenge } = pick;
+  return { ...challenge, won: progress.challenges?.[t] ?? 0 };
+}
+
+/** Devuelve el progreso tras superar el reto del nivel `index` con `shots` disparos: nueva mejor jugada y un reto más. */
+export function recordChallenge(progress, index, shots) {
+  const t = themeOf(index);
+  const challenges = THEMES.map((_, i) => progress.challenges?.[i] ?? 0);
+  challenges[t]++;
+  return { ...progress, best: keepBest(progress.best, index, shots), challenges };
 }
