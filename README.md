@@ -193,6 +193,17 @@ pierde también, porque ya no queda sitio para jugar. Vacía el mapa para comple
 se pueden quedar): si te sobra al menos el 30 % de
 los disparos, 3 estrellas; el 10 %, 2; si no, 1. El progreso se guarda en el navegador.
 
+## Modo Rebote (prototipo)
+
+Con `?rebote` en la dirección (por ejemplo `…/mama-pop/?rebote`) se juega otra variante: la bola no se pega, rebota
+en las paredes, en lo de arriba de la pantalla y en las burbujas, y rompe cada una que toca, sea del color que sea.
+Se desvanece cuando, bajando, pasa la burbuja más baja. Lo que se queda colgando cae, el mapa baja al despejar un
+tramo y los disparos son los del nivel. Los colores solo dan puntos: 10 por burbuja, 20 si es del color de la bola.
+Las piedras no se rompen (la bola rebota), las transparentes se atraviesan y las de dos golpes se destapan con el
+primero. La mira enseña el camino hasta el primer choque. Las especiales guardadas funcionan como siempre y las
+peceras no se llenan. La lógica está en `src/bounce.js`. Pendiente: menú para elegir modo, progreso propio y
+disparos calculados para este modo.
+
 ## Dedicatoria
 
 El juego está dedicado a mamá. Al abrirlo sale una portada con su retrato en el centro (pensando en un guapo y
