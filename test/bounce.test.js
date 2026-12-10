@@ -129,16 +129,15 @@ test('la mira (untilHit) para en la primera burbuja, en el mismo punto que el di
   assert.deepEqual(aim.points, shot.points.slice(0, aim.points.length));
 });
 
-// En el juego (prototipo): se activa con ?rebote. Como en layout.test.js, se comprueba en el código.
+// En el juego: se elige en la pantalla de inicio (o con ?rebote). Como en layout.test.js, se comprueba en el código.
 import fs from 'node:fs';
 const game = fs.readFileSync(new URL('../src/game.js', import.meta.url), 'utf8');
 const body = (name) => game.slice(game.indexOf(`function ${name}(`), game.indexOf('\n}\n', game.indexOf(`function ${name}(`)));
 
-test('el juego usa el rebote con ?rebote: dispara, anima el recorrido y puntúa al desvanecerse', () => {
+test('en el juego Rebote: dispara, anima el recorrido y puntúa al desvanecerse', () => {
   assert.match(game, /import \{ bounceShot, bounceScore \} from '\.\/bounce\.js';/);
-  assert.match(game, /const BOUNCE = new URLSearchParams\(location\.search\)\.has\('rebote'\);/);
   // con una perla normal (no una especial cargada), el disparo es de rebote
-  assert.match(body('shoot'), /if \(BOUNCE && !state\.armed\) \{\s*shootBounce\(\);\s*return;\s*\}/);
+  assert.match(body('shoot'), /if \(state\.bounce && !state\.armed\) \{\s*shootBounce\(\);\s*return;\s*\}/);
   const shootB = body('shootBounce');
   assert.match(shootB, /bounceShot\(state\.grid, \{ x: SHOOTER\.x, y: SHOOTER\.y \+ state\.cam \}, state\.angle, R, W, state\.cam\)/);
   assert.match(shootB, /state\.shots\+\+/);
@@ -150,6 +149,35 @@ test('el juego usa el rebote con ?rebote: dispara, anima el recorrido y puntúa 
   assert.match(finish, /starfishBonus\(res/);
   assert.match(finish, /settle\(\);/);
   // la mira: el camino hasta el primer choque, sin la burbuja fantasma de dónde se pegaría
-  assert.match(body('drawAim'), /if \(BOUNCE && !state\.armed\) \{\s*drawLaser\(bounceAim\(\), aimGlow\(\), null\);\s*return;\s*\}/);
+  assert.match(body('drawAim'), /if \(state\.bounce && !state\.armed\) \{\s*drawLaser\(bounceAim\(\), aimGlow\(\), null\);\s*return;\s*\}/);
   assert.match(body('bounceAim'), /untilHit: true/);
+});
+
+test('la pantalla de inicio deja elegir entre Burbujas y Rebote, y cada juego guarda su progreso', () => {
+  const start = body('showDedication');
+  assert.match(start, /data-action="play" data-arg="classic"[^>]*>Burbujas<small>/);
+  assert.match(start, /data-action="play" data-arg="bounce"[^>]*>Rebote<small>/);
+  assert.doesNotMatch(start, />Jugar</, 'ya no hay un solo «Jugar»');
+  assert.match(game, /else if \(action === 'play'\) chooseGame\(arg === 'bounce'\);/);
+  // con ?rebote se sigue entrando directo en Rebote
+  assert.match(game, /const START_BOUNCE = new URLSearchParams\(location\.search\)\.has\('rebote'\);/);
+  assert.match(game, /bounce: START_BOUNCE,/);
+  assert.match(game, /progress: loadGameProgress\(START_BOUNCE\),/);
+  // progreso y último nivel, aparte para cada juego
+  assert.match(game, /const progressKey = \(\) => \(state\.bounce \? BOUNCE_PROGRESS_KEY : PROGRESS_KEY\);/);
+  assert.match(game, /const BOUNCE_PROGRESS_KEY = 'rebote-progress';/);
+  assert.match(game, /const lastLevelKey = \(\) => \(state\.bounce \? 'rebote-last-level' : 'last-level'\);/);
+  assert.doesNotMatch(game, /store\.set\(PROGRESS_KEY/, 'se guarda con progressKey()');
+  assert.equal((game.match(/store\.set\(progressKey\(\), serializeProgress\(state\.progress\)\)/g) ?? []).length, 2);
+  const choose = body('chooseGame');
+  assert.match(choose, /state\.bounce = bounce;/);
+  assert.match(choose, /state\.progress = loadGameProgress\(bounce\);/);
+  assert.match(choose, /state\.lastLevel = store\.get\(lastLevelKey\(\), null\);/);
+  assert.match(choose, /showMenu\(\);/);
+  // el menú dice a qué se juega y lleva de vuelta a elegir
+  const menu = body('showGameMenu');
+  assert.match(menu, /<span class="pill menu-game">\$\{GAME_NAMES\[state\.bounce \? 'bounce' : 'classic'\]\}<\/span>/);
+  assert.match(menu, /item\('dedication', 'dedication', 'Elegir juego'\)/);
+  // «Cómo se juega» explica el juego que toca
+  assert.match(body('showIntro'), /state\.bounce\s*\?/);
 });

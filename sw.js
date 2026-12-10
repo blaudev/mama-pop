@@ -21,6 +21,7 @@ const ASSETS = [
   './manifest.webmanifest',
   './src/animals.js',
   './src/bounce.js',
+  './src/bounce-shots.js',
   './src/dedication.js',
   './src/dive.js',
   './src/game.js',

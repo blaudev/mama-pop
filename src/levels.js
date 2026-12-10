@@ -947,15 +947,18 @@ export function challengeLimit(need, bestShots) {
  * tiene apuntados los disparos (progresos de antes), se toman los más que dan
  * sus estrellas (`estimated`). No cuentan los que ya no se pueden apretar más
  * (la mejor jugada ya está en lo que necesita el bot).
+ * `budgetOf(index)` da { shots, need } de cada nivel (por defecto, los de LEVELS).
  * Devuelve { theme, index, best, estimated, limit, won }.
  */
-export function challengeFor(progress, t) {
+export function challengeFor(progress, t, budgetOf = (index) => LEVELS[index]) {
   const first = t * LEVELS_PER_THEME;
   const levels = LEVELS.slice(first, first + LEVELS_PER_THEME);
   if (levels.length < LEVELS_PER_THEME || levels.some((_, i) => !(progress.stars[first + i] > 0))) return null;
   let pick = null;
-  levels.forEach((level, i) => {
+  levels.forEach((_, i) => {
     const index = first + i;
+    // los disparos que da el nivel y los que necesita el bot: los de Burbujas (LEVELS) o los que se pasen (Rebote)
+    const level = budgetOf(index);
     const estimated = !(progress.best?.[index] > 0);
     const best = estimated ? shotsForStars(progress.stars[index], level.shots) : progress.best[index];
     const limit = challengeLimit(level.need ?? 1, best);

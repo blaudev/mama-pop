@@ -1926,6 +1926,27 @@ canvas {
   font-size: 22px;
 }
 
+/* Los dos juegos, uno al lado del otro */
+.ded-games {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.ded-foot .ded-games .btn {
+  font-size: 21px;
+  line-height: 1.15;
+  padding: 9px 6px;
+}
+
+.ded-games .btn small {
+  display: block;
+  font-size: 12px;
+  font-weight: 600;
+  opacity: 0.8;
+}
+
 .ded-link {
   border: 0;
   background: none;

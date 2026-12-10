@@ -193,16 +193,27 @@ pierde también, porque ya no queda sitio para jugar. Vacía el mapa para comple
 se pueden quedar): si te sobra al menos el 30 % de
 los disparos, 3 estrellas; el 10 %, 2; si no, 1. El progreso se guarda en el navegador.
 
-## Modo Rebote (prototipo)
+## Modo Rebote
 
-Con `?rebote` en la dirección (por ejemplo `…/mama-pop/?rebote`) se juega otra variante: la bola no se pega, rebota
+La pantalla de inicio deja elegir entre dos juegos: **Burbujas** (el de siempre) y **Rebote**. Desde el menú (☰),
+«Elegir juego» vuelve a ella; la cabecera del menú dice a cuál se juega y «Cómo se juega» explica el que toca. Cada
+juego guarda aparte sus estrellas, sus mejores jugadas (y por tanto sus Retos) y su último nivel (`progress-v4` y
+`last-level` para Burbujas; `rebote-progress` y `rebote-last-level` para Rebote). Con `?rebote` en la dirección se
+entra directamente en Rebote.
+
+En Rebote la bola no se pega, rebota
 en las paredes, en lo de arriba de la pantalla y en las burbujas, y rompe cada una que toca, sea del color que sea.
 Se desvanece cuando, bajando, pasa la burbuja más baja. Lo que se queda colgando cae, el mapa baja al despejar un
 tramo y los disparos son los del nivel. Los colores solo dan puntos: 10 por burbuja, 20 si es del color de la bola.
 Las piedras no se rompen (la bola rebota), las transparentes se atraviesan y las de dos golpes se destapan con el
 primero. La mira enseña el camino hasta el primer choque. Las especiales guardadas funcionan como siempre y las
-peceras no se llenan. La lógica está en `src/bounce.js`. Pendiente: menú para elegir modo, progreso propio y
-disparos calculados para este modo.
+peceras no se llenan. La lógica está en `src/bounce.js`. La bola va a 600 px/s, más despacio que una perla, para poder seguir los rebotes.
+
+Los disparos de cada nivel en Rebote no son los de Burbujas: los calcula `node tools/generate-bounce-shots.js`
+(un minuto) y los escribe en `src/bounce-shots.js`, que no se edita a mano. Hay que volver a lanzarlo si cambian
+los mapas o las reglas del rebote. Juegan dos bots: uno que prueba 60 ángulos y dispara el que más quita (lo mínimo,
+`need`, el suelo del Reto) y otro «humano», que prueba 3 ángulos al azar y dispara el mejor; el nivel da la mediana
+de 3 partidas suyas (de media, 1,75 veces los de Burbujas).
 
 ## Dedicatoria
 

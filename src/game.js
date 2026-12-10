@@ -76,6 +76,7 @@ import { startDiveSea, divePos, divePath, mix } from './dive.js';
 import { DEDICATION, MOM_SVG, CLOUD_SVG, HANDSOME_SVG, WINE_SVG } from './dedication.js';
 import { isDeliberateShot } from './input.js';
 import { bounceShot, bounceScore } from './bounce.js';
+import { BOUNCE_SHOTS } from './bounce-shots.js';
 import { celebrate, animalArt, prizeTitle } from './prize.js';
 
 // los dibujos de los animales nuevos están en src/zones/
@@ -92,13 +93,25 @@ const SWAP_TIME = 0.26; // s que dura el giro
 const HOVER_SPEED = 7; // la transición del hover tarda ~1/7 s
 const SPEED = 1150; // px/s
 const ROCKET_SPEED = 820; // px/s: algo más lento que una perla, para que se vea cómo lo rompe todo
-// Modo Rebote (prototipo, con ?rebote): la bola rebota y rompe todo lo que toca (ver bounce.js)
-const BOUNCE = new URLSearchParams(location.search).has('rebote');
-const BOUNCE_SPEED = 950; // px/s: un poco más lenta que una perla, para seguir los rebotes
+// Dos juegos, que se eligen en la pantalla de inicio: Burbujas (juntar 3 del
+// mismo color) y Rebote (la bola rebota y rompe todo lo que toca, ver bounce.js).
+// Con ?rebote en la dirección se empieza directamente en Rebote.
+const START_BOUNCE = new URLSearchParams(location.search).has('rebote');
+const GAME_NAMES = { classic: 'Burbujas', bounce: 'Rebote' };
+const BOUNCE_SPEED = 600; // px/s: bastante más lenta que una perla, para poder seguir los rebotes
 const MIN_ANGLE = BOARD.minAngle;
 // v4: las estrellas se guardan por animal. El de la v3 (12 animales seguidos) se pasa a la v4 al abrir.
 const PROGRESS_KEY = 'progress-v4';
 const LEGACY_PROGRESS_KEY = 'progress-v3';
+// Cada juego guarda aparte sus estrellas, sus mejores jugadas y su último nivel.
+const BOUNCE_PROGRESS_KEY = 'rebote-progress';
+const progressKey = () => (state.bounce ? BOUNCE_PROGRESS_KEY : PROGRESS_KEY);
+const lastLevelKey = () => (state.bounce ? 'rebote-last-level' : 'last-level');
+/** El progreso guardado de un juego (el de Burbujas recoge también el de la v3). */
+function loadGameProgress(bounce) {
+  if (bounce) return loadProgress(store.get(BOUNCE_PROGRESS_KEY, null));
+  return loadProgress(store.get(PROGRESS_KEY, null), store.get(LEGACY_PROGRESS_KEY, null));
+}
 // En desarrollo (el ordenador o la red de casa) todos los niveles están abiertos, para probar cambios.
 const DEV = isDevHost(location.hostname);
 const progressOf = (t) => themeProgress(state.progress, t, { allOpen: DEV });
@@ -1251,7 +1264,8 @@ const state = {
   levelIndex: 0,
   score: 0,
   shots: 0, // disparos usados en el mapa actual
-  progress: loadProgress(store.get(PROGRESS_KEY, null), store.get(LEGACY_PROGRESS_KEY, null)),
+  bounce: START_BOUNCE, // a qué se juega: Rebote (true) o Burbujas
+  progress: loadGameProgress(START_BOUNCE),
   challenge: null, // el reto que se juega (ver challengeFor) o null
   current: 0,
   next: 0,
@@ -1267,7 +1281,7 @@ const state = {
   streak: 0, // disparos seguidos que explotan algo
   history: [], // últimos disparos { color, popped }, para no repetir colores sin sentido
   specials: normalizeSpecials(store.get('specials', null)), // bolas especiales guardadas: { rocket: 2 }; pasan de un mapa a otro
-  lastLevel: store.get('last-level', null), // el último nivel jugado (sin contar Retos): se marca en su camino
+  lastLevel: store.get(START_BOUNCE ? 'rebote-last-level' : 'last-level', null), // el último nivel jugado (sin contar Retos): se marca en su camino
   bowls: normalizeProgress(store.get('bowls', null)), // lo que lleva cada pecera para la siguiente ayuda: { rocket: 7 } (no confundir con progress: las estrellas)
   armed: null, // especial cargada en el cañón (ROCKET, MINE, RAINBOW) o null
   hover: false, // ratón (o dedo) sobre el lanzador
@@ -1324,7 +1338,7 @@ function ensureColorsValid() {
 function startLevel(index, { challenge = null } = {}) {
   state.levelIndex = index;
   state.challenge = challenge;
-  if (!challenge) { state.lastLevel = index; store.set('last-level', index); }
+  if (!challenge) { state.lastLevel = index; store.set(lastLevelKey(), index); }
   heroImage(heroKey()); // el animal que hace de cohete, cargado antes de que haga falta
   state.grid = parseMap(LEVELS[index].map);
   state.startBubbles = bubblesLeft(state.grid);
@@ -1421,7 +1435,9 @@ function finishIntro() {
 }
 
 /** Límite de disparos del mapa que se juega: el del nivel o, en un reto, el del reto. */
-const shotLimit = () => state.challenge?.limit ?? LEVELS[state.levelIndex].shots;
+/** Disparos que da el nivel `i` y los que necesita el bot, en el juego que toca (Rebote tiene los suyos). */
+const levelBudget = (i) => (state.bounce ? { shots: BOUNCE_SHOTS[i][0], need: BOUNCE_SHOTS[i][1] } : LEVELS[i]);
+const shotLimit = () => state.challenge?.limit ?? levelBudget(state.levelIndex).shots;
 const shotsLeft = () => shotLimit() + state.bonus - state.shots;
 /** Disparos gastados de verdad (los devueltos por las estrellas de mar y las +1 no cuentan; los de las −1, sí): los que dan las estrellas del final. */
 const shotsUsed = () => state.shots - state.bonus;
@@ -1738,13 +1754,13 @@ function showGameMenu() {
     : '';
   showScreen(
     `<div class="menu-screen">
-      <header class="screen-head"><h1>Menú</h1></header>
+      <header class="screen-head"><h1>Menú</h1><span class="pill menu-game">${GAME_NAMES[state.bounce ? 'bounce' : 'classic']}</span></header>
       ${resume}
       <nav class="menu-list" aria-label="Menú">
         ${item('theme', 'theme', `Niveles de ${esc(THEMES[t].name)}`, t)}
         ${item('themes', 'themes', 'Animales')}
         ${item('help', 'help', 'Cómo se juega')}
-        ${item('dedication', 'dedication', 'Dedicatoria')}
+        ${item('dedication', 'dedication', 'Elegir juego')}
       </nav>
       <section class="menu-list menu-reset" aria-label="Borrar">
         ${item('reset-specials', 'specials', 'Poner las ayudas a cero')}
@@ -1854,7 +1870,7 @@ function showScreen(html, background) {
       else if (action === 'dedication') showDedication();
       else if (action === 'resume') hideOverlay();
       else if (action === 'menu') showGameMenu();
-      else if (action === 'play') showMenu();
+      else if (action === 'play') chooseGame(arg === 'bounce');
     }),
   );
   // primero el marcado con data-focus, esté donde esté; si no hay, el primer botón
@@ -1979,7 +1995,7 @@ const TROPHY =
 
 /** Nodo del Reto en el camino de la temática `t` (si ya tiene reto; ver challengeFor). */
 function challengeNode(t) {
-  const challenge = challengeFor(state.progress, t);
+  const challenge = challengeFor(state.progress, t, levelBudget);
   if (!challenge) return '';
   const { x, y } = CHALLENGE_SPOT;
   const won = challenge.won ? `, ${challenge.won} ${challenge.won === 1 ? 'superado' : 'superados'}` : '';
@@ -1995,7 +2011,7 @@ function challengeNode(t) {
  * disparos (ver challengeFor). Lo explica una tarjeta dorada.
  */
 function startChallenge(t) {
-  const challenge = challengeFor(state.progress, t);
+  const challenge = challengeFor(state.progress, t, levelBudget);
   if (!challenge) return showTheme(t);
   startLevel(challenge.index, { challenge });
   showOverlay({
@@ -2103,7 +2119,10 @@ function showDedication() {
       <div class="ded-mom">${MOM_SVG}</div>
       ${animals}
       <div class="ded-foot">
-        <button type="button" class="btn" data-action="play" data-focus>Jugar</button>
+        <div class="ded-games">
+          <button type="button" class="btn" data-action="play" data-arg="classic" ${state.bounce ? '' : 'data-focus'}>Burbujas<small>Junta 3 del mismo color</small></button>
+          <button type="button" class="btn" data-action="play" data-arg="bounce" ${state.bounce ? 'data-focus' : ''}>Rebote<small>Rompe todo lo que toca</small></button>
+        </div>
         <button type="button" class="ded-link" data-action="help">Cómo se juega</button>
       </div>
     </div>`,
@@ -2111,11 +2130,26 @@ function showDedication() {
   );
 }
 
+/** Elige juego en la pantalla de inicio: carga su progreso y va a los animales. */
+function chooseGame(bounce) {
+  if (bounce !== state.bounce) {
+    state.bounce = bounce;
+    state.progress = loadGameProgress(bounce);
+    state.lastLevel = store.get(lastLevelKey(), null);
+    state.menuTheme = null; // el mapa enseña el animal que toca en este juego
+    state.inLevel = false;
+  }
+  showMenu();
+}
+
 function showIntro() {
   showOverlay({
-    title: 'Mama Pop',
-    text:
-      '<span class="tagline">En busca del tesoro hundido</span>' +
+    title: state.bounce ? 'Rebote' : 'Mama Pop',
+    text: state.bounce
+      ? '<span class="tagline">En busca del tesoro hundido</span>' +
+        'Apunta y dispara. La bola <strong>rebota</strong> en las paredes, en el techo y en las burbujas, y rompe todas las que toca; lo que se quede colgando, cae.' +
+        '<br>Se va cuando, bajando, pasa la última burbuja: cuélala por los huecos para que rompa muchas. Las del color de la bola dan el doble de puntos. Vacía el mapa antes de quedarte sin disparos.'
+      : '<span class="tagline">En busca del tesoro hundido</span>' +
       'Apunta y dispara. Junta <strong>3 o más</strong> burbujas del mismo color para explotarlas; lo que se quede colgando, cae.' +
       '<br>Los mapas son más grandes que la pantalla: al romperlos, bajan y enseñan lo que hay arriba. Vacíalo antes de quedarte sin disparos; cuantos más te sobren, más estrellas.',
     help: true,
@@ -2235,7 +2269,7 @@ function shoot() {
     shootRocket();
     return;
   }
-  if (BOUNCE && !state.armed) {
+  if (state.bounce && !state.armed) {
     shootBounce();
     return;
   }
@@ -2670,11 +2704,11 @@ function settle() {
   }
   if (isCleared(state.grid)) {
     const index = state.levelIndex;
-    const budget = LEVELS[index].shots;
+    const budget = levelBudget(index).shots;
     const stars = starsFor(shotsUsed(), budget);
     // se apuntan también los disparos: la mejor jugada de cada nivel es la que repite el Reto
     state.progress = recordWin(state.progress, index, stars, { shots: shotsUsed() });
-    store.set(PROGRESS_KEY, serializeProgress(state.progress));
+    store.set(progressKey(), serializeProgress(state.progress));
     state.mode = 'cleared';
     state.inLevel = false;
     sfx.win();
@@ -2684,7 +2718,7 @@ function settle() {
     const t = themeOf(index);
     const endsTheme = LEVELS[index].number === LEVELS_PER_THEME;
     // al acabar el animal (el nivel 10), si tiene Reto, se ofrece antes de pasar al siguiente
-    const challenge = endsTheme ? challengeFor(state.progress, t) : null;
+    const challenge = endsTheme ? challengeFor(state.progress, t, levelBudget) : null;
     setTimeout(() => {
       if (state.mode !== 'cleared' || state.levelIndex !== index) return; // ya se ha ido a otra pantalla
       showOverlay({
@@ -2742,7 +2776,7 @@ function winChallenge() {
   const { index, theme: t, best, estimated } = state.challenge;
   const used = Math.max(0, shotsUsed());
   state.progress = recordChallenge(state.progress, index, used);
-  store.set(PROGRESS_KEY, serializeProgress(state.progress));
+  store.set(progressKey(), serializeProgress(state.progress));
   const won = state.progress.challenges[t];
   state.mode = 'cleared';
   state.inLevel = false;
@@ -3471,7 +3505,7 @@ function drawAim() {
     drawRocketAim();
     return;
   }
-  if (BOUNCE && !state.armed) {
+  if (state.bounce && !state.armed) {
     drawLaser(bounceAim(), aimGlow(), null);
     return;
   }
