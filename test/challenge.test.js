@@ -123,7 +123,7 @@ test('la mejor jugada y los retos superados se guardan por animal y se recuperan
 
 test('el camino de la temática lleva el nodo del Reto después del nivel 10, de oro, más grande y con trofeo', () => {
   const node = fn('challengeNode');
-  assert.match(node, /challengeFor\(state\.progress, t\)/);
+  assert.match(node, /challengeFor\(state\.progress, t, levelBudget\)/);
   assert.match(node, /class="node challenge"/);
   assert.match(node, /data-action="challenge" data-arg="\$\{t\}"/);
   assert.match(node, /\$\{TROPHY\}/);
@@ -137,7 +137,7 @@ test('el camino de la temática lleva el nodo del Reto después del nivel 10, de
 });
 
 test('el Reto se juega con su límite, con una tarjeta dorada que cuenta la mejor jugada', () => {
-  assert.match(game, /const shotLimit = \(\) => state\.challenge\?\.limit \?\? LEVELS\[state\.levelIndex\]\.shots;/);
+  assert.match(game, /const shotLimit = \(\) => state\.challenge\?\.limit \?\? levelBudget\(state\.levelIndex\)\.shots;/);
   assert.match(game, /const shotsLeft = \(\) => shotLimit\(\) \+ state\.bonus - state\.shots;/);
   assert.match(fn('startLevel'), /state\.challenge = challenge;/, 'un nivel normal borra el reto');
   const start = fn('startChallenge');
@@ -155,7 +155,7 @@ test('ganar un Reto apunta la mejor jugada sin tocar las estrellas; perderlo no 
   const win = fn('winChallenge');
   assert.match(win, /recordChallenge\(state\.progress, index, used\)/);
   assert.doesNotMatch(win, /recordWin/);
-  assert.match(win, /store\.set\(PROGRESS_KEY, serializeProgress\(state\.progress\)\)/);
+  assert.match(win, /store\.set\(progressKey\(\), serializeProgress\(state\.progress\)\)/);
   assert.match(win, /title: '¡Reto superado!'/);
   assert.match(game, /recordWin\(state\.progress, index, stars, \{ shots: shotsUsed\(\) \}\)/, 'cada nivel ganado apunta sus disparos');
   const lose = fn('checkLose');
@@ -166,7 +166,7 @@ test('ganar un Reto apunta la mejor jugada sin tocar las estrellas; perderlo no 
 test('al ganar el nivel 10, lo primero que se ofrece es jugar el Reto, antes de pasar de animal', () => {
   const settle = fn('settle');
   // en cuanto se gana el último nivel de la temática, si tiene Reto (siempre, no solo la primera vez)
-  assert.match(settle, /const challenge = endsTheme \? challengeFor\(state\.progress, t\) : null;/);
+  assert.match(settle, /const challenge = endsTheme \? challengeFor\(state\.progress, t, levelBudget\) : null;/);
   assert.match(settle, /\.\.\.\(challenge \? \[\{ label: 'Jugar el Reto', onClick: \(\) => startChallenge\(t\) \}\] : \[\]\),\s*\.\.\.\(isLast/, 'el Reto va el primero, con el foco');
   assert.match(settle, /class="challenge-note">\$\{TROPHY\} Reto: repite «\$\{esc\(LEVELS\[challenge\.index\]\.name\)\}» con \$\{challenge\.limit\} disparos/);
   assert.doesNotMatch(settle, /newChallenge/);
